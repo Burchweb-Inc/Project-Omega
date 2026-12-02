@@ -1371,7 +1371,7 @@ body.focus-mode-open .app-shell {
 }
 
 .focus-card-completing {
-    animation: focus-card-launch 1.65s cubic-bezier(.64, 0, .28, 1) forwards
+    animation: focus-card-launch 1.25s cubic-bezier(.64, 0, .28, 1) forwards
 }
 
 @keyframes focus-card-arrive {
@@ -1381,8 +1381,8 @@ body.focus-mode-open .app-shell {
 
 @keyframes focus-card-launch {
     0% { opacity: 1; transform: translateY(0) scale(1) rotate(0) }
-    36% { opacity: 1; transform: translateY(-14px) scale(1.025) rotate(-1deg) }
-    100% { opacity: 0; transform: translateY(-72px) translateX(34px) scale(.78) rotate(5deg) }
+    22% { opacity: 1; transform: translateY(-8px) scale(1.018) rotate(-.35deg) }
+    100% { opacity: 0; filter: blur(5px); transform: translateY(-48px) scale(.92) rotate(1.5deg) }
 }
 
 .focus-kicker {
@@ -1403,6 +1403,25 @@ body.focus-mode-open .app-shell {
     color: #fffaf0;
     font: 600 clamp(34px, 5vw, 54px)/1.12 'Space Grotesk', sans-serif;
     overflow-wrap: anywhere
+}
+
+.focus-remaining {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    margin: 0 4px 0 0;
+    color: rgba(255, 250, 240, .7);
+    font-size: 11px;
+    letter-spacing: .025em;
+    white-space: nowrap
+}
+
+.focus-remaining number-flow {
+    display: inline-block;
+    color: #f1c783;
+    font: 600 18px/1 'Space Grotesk', sans-serif;
+    font-variant-numeric: tabular-nums
 }
 
 .focus-details {
@@ -1455,6 +1474,38 @@ body.focus-mode-open .app-shell {
 @keyframes focus-burst {
     from { opacity: 1; transform: scale(.2) rotate(0) }
     to { opacity: 0; transform: scale(1.8) rotate(95deg) }
+}
+
+.focus-confetti-burst {
+    position: absolute;
+    z-index: 2;
+    width: 0;
+    height: 0;
+    pointer-events: none
+}
+
+.focus-confetti-piece {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 7px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--focus-confetti-color);
+    opacity: 0;
+    animation: focus-confetti-fly 1.08s cubic-bezier(.17, .67, .3, 1) var(--focus-confetti-delay) both
+}
+
+.focus-confetti-piece.is-ribbon {
+    width: 4px;
+    height: 13px;
+    border-radius: 3px
+}
+
+@keyframes focus-confetti-fly {
+    0% { opacity: 0; transform: translate3d(0, 0, 0) scale(.25) rotate(0) }
+    14% { opacity: 1; transform: translate3d(0, -5px, 0) scale(1) rotate(45deg) }
+    100% { opacity: 0; transform: translate3d(var(--focus-confetti-x), var(--focus-confetti-y), 0) rotate(var(--focus-confetti-turn)) }
 }
 
 .focus-shortcut {
@@ -2049,6 +2100,10 @@ body.focus-mode-open .app-shell {
     }
 
     .focus-complete.focus-completion-burst::after {
+        display: none
+    }
+
+    .focus-confetti-burst {
         display: none
     }
 

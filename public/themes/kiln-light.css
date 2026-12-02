@@ -1,0 +1,20 @@
+/*
+ * Theme source instructions for artists, humans, and coding assistants:
+ * 1. Copy this file and give the copy a unique lowercase filename ending in .css.
+ * 2. Keep one :root block and edit the seven --theme-* values below.
+ * 3. Use a valid CSS color or gradient for the four palette values. Keep the
+ *    name to 60 characters and the description to 240 characters or fewer.
+ * 4. The marketplace reads every CSS file in this folder when the server starts.
+ *    The safe theme renderer applies the palette; do not add selectors or scripts.
+ * 5. Artists can select "Make an artist copy" in the marketplace to customize
+ *    the seeded palette in LockIn Studio and submit it for review.
+ */
+:root {
+  --theme-name: "Kiln Light";
+  --theme-description: "Clay, oat, and dark roast for a grounded workspace.";
+  --theme-artist: "LockIn";
+  --theme-background: linear-gradient(135deg, #f0dfd1, #e4cbb9);
+  --theme-text: #33251f;
+  --theme-surface: #fff8f1;
+  --theme-accent: #a45f43;
+}

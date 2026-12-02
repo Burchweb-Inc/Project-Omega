@@ -60,7 +60,7 @@
         <%- include('mini/focus-background-picker') %>
         <header class="focus-header">
             <a class="focus-wordmark" href="/todo" aria-label="Return to Personal Todo"></a>
-            <div class="focus-header-meta"><span data-focus-progress>Preparing your focus session</span><button class="lui-icon-button focus-fullscreen" type="button" data-focus-fullscreen aria-label="Enter browser fullscreen" title="Enter browser fullscreen"><i data-lucide="maximize" aria-hidden="true"></i></button><a class="lui-icon-button focus-exit" href="/todo" data-focus-exit aria-label="Exit focus mode" title="Exit focus mode"><i data-lucide="x" aria-hidden="true"></i></a></div>
+            <div class="focus-header-meta"><p class="focus-remaining" role="status" aria-live="polite" aria-atomic="true"><number-flow data-focus-count aria-hidden="true"></number-flow><span data-focus-count-label aria-hidden="true">tasks remaining</span><span class="sr-only" data-focus-count-announcement></span></p><button class="lui-icon-button focus-fullscreen" type="button" data-focus-fullscreen aria-label="Enter browser fullscreen" title="Enter browser fullscreen"><i data-lucide="maximize" aria-hidden="true"></i></button><a class="lui-icon-button focus-exit" href="/todo" data-focus-exit aria-label="Exit focus mode" title="Exit focus mode"><i data-lucide="x" aria-hidden="true"></i></a></div>
         </header>
         <div class="focus-center">
             <div class="focus-loading" data-focus-loading role="status" aria-live="polite">
@@ -68,7 +68,7 @@
                 <p>Clearing a little space...</p>
             </div>
             <article class="focus-card" data-focus-card hidden>
-                <p class="focus-kicker"><span data-focus-source hidden></span><span data-focus-count></span></p>
+                <p class="focus-kicker"><span data-focus-source hidden></span></p>
                 <h1 id="focus-task-title" data-focus-title></h1>
                 <p class="focus-details" data-focus-details hidden></p>
                 <button class="lui-button focus-complete" type="button" data-focus-complete><span>Complete this task</span><i data-lucide="arrow-right" aria-hidden="true"></i></button>

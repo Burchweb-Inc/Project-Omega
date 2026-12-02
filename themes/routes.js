@@ -255,10 +255,13 @@ function registerThemeRoutes({ app, themeModel, requireUser, requireSiteAdmin, w
   app.get('/themes', requireUser, (request, response) => {
     const marketplaceThemes = themeModel.all()
       .filter((theme) => theme.status === 'approved' || Boolean(theme.publishedVersion))
-      .map(publishedTheme);
+      .map(publishedTheme)
+      .sort((left, right) => Number(Boolean(right.catalogSource)) - Number(Boolean(left.catalogSource))
+        || left.name.localeCompare(right.name));
     render(request, response, 'themes', {
       marketplaceThemes,
       activeThemeId: request.user.settings?.activeThemeId || '',
+      artistMode: Boolean(request.user.settings?.artistMode),
       applied: String(request.query.applied || ''),
       reset: request.query.reset === '1'
     });
@@ -271,6 +274,22 @@ function registerThemeRoutes({ app, themeModel, requireUser, requireSiteAdmin, w
     request.user.settings.activeThemeId = theme.id;
     persistUser(request.user);
     return response.redirect(`/themes?applied=${encodeURIComponent(theme.name)}`);
+  });
+
+  app.post('/themes/:id/customize', requireUser, artistOnly, (request, response) => {
+    const sourceTheme = publishedTheme(themeModel.get(request.params.id));
+    if (!sourceTheme || sourceTheme.status !== 'approved') return response.status(404).send('Theme not found.');
+    const theme = {
+      id: crypto.randomBytes(16).toString('hex'),
+      artistId: request.user.id,
+      status: 'draft',
+      rejectionNote: '',
+      sourceThemeId: sourceTheme.id,
+      ...publishedSnapshot(sourceTheme),
+      name: `${sourceTheme.name} Remix`.slice(0, 60)
+    };
+    themeModel.save(theme);
+    return response.redirect(`/artist?edit=${encodeURIComponent(theme.id)}`);
   });
 
   app.post('/themes/reset', requireUser, (request, response) => {

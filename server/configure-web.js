@@ -40,6 +40,8 @@ function configureWeb(app, { rootDir, serviceWorkerVersion }) {
     visit(offlineDir, '');
     response.json(files);
   });
+  app.use('/vendor/number-flow', express.static(path.join(rootDir, 'node_modules', 'number-flow', 'dist')));
+  app.use('/vendor/esm-env', express.static(path.join(rootDir, 'node_modules', 'esm-env')));
   app.use(express.static(path.join(rootDir, 'public')));
 }
 

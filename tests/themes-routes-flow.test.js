@@ -12,6 +12,18 @@ test('artists can submit, revise rejected work, and publish only through admin r
   const db = new Database(':memory:');
   const themeModel = createThemeModel(db);
   themeModel.init();
+  themeModel.save({
+    id: 'catalog-seed',
+    artistId: 'lockin-catalog',
+    status: 'approved',
+    catalogSource: 'catalog-seed.css',
+    artistName: 'LockIn',
+    name: 'Seed Palette',
+    description: 'A starter theme.',
+    wallpaper: '',
+    palette: { background: '#f3f5f6', text: '#172125', surface: '#ffffff', accent: '#294e58' },
+    styles: {}
+  });
   const wallpaperDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lockin-wallpapers-'));
   const accounts = {
     artist: { id: 'artist-1', username: 'artist', settings: { artistMode: true } },
@@ -185,7 +197,20 @@ test('artists can submit, revise rejected work, and publish only through admin r
   assert.equal(approval.status, 302);
 
   const marketplace = await request('/themes', 'member');
-  assert.equal((await marketplace.json()).marketplaceThemes[0].status, 'approved');
+  const marketplaceData = await marketplace.json();
+  assert.equal(marketplaceData.marketplaceThemes[0].status, 'approved');
+  assert.equal(marketplaceData.artistMode, false);
+  assert.ok(marketplaceData.marketplaceThemes.some((theme) => theme.id === 'catalog-seed'));
+  assert.equal((await request('/themes/catalog-seed/customize', 'member', { method: 'POST' })).status, 403);
+  const customize = await request('/themes/catalog-seed/customize', 'artist', { method: 'POST', redirect: 'manual' });
+  assert.equal(customize.status, 302);
+  const customizedThemeId = new URL(customize.headers.get('location'), baseUrl).searchParams.get('edit');
+  const customizedTheme = themeModel.get(customizedThemeId);
+  assert.equal(customizedTheme.status, 'draft');
+  assert.equal(customizedTheme.artistId, 'artist-1');
+  assert.equal(customizedTheme.sourceThemeId, 'catalog-seed');
+  assert.equal(customizedTheme.palette.accent, '#294e58');
+  assert.equal((await (await request('/themes', 'artist')).json()).artistMode, true);
   const apply = await request(`/themes/${themeId}/apply`, 'member', { method: 'POST', redirect: 'manual' });
   assert.equal(apply.status, 302);
   assert.equal(persistedUser.settings.activeThemeId, themeId);
@@ -207,7 +232,8 @@ test('artists can submit, revise rejected work, and publish only through admin r
   assert.equal(themeModel.get(themeId).status, 'pending');
   assert.match(await (await request('/themes/active.css', 'member')).text(), /#f4ead8/);
   const marketplaceDuringReview = await request('/themes', 'member');
-  const publishedDuringReview = (await marketplaceDuringReview.json()).marketplaceThemes[0];
+  const publishedDuringReview = (await marketplaceDuringReview.json()).marketplaceThemes
+    .find((theme) => theme.id === themeId);
   assert.equal(publishedDuringReview.name, 'Warm Paper Revised');
   assert.equal(publishedDuringReview.palette.background, '#f4ead8');
 

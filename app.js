@@ -26,6 +26,7 @@ const { discoverFocusBackgrounds } = require('./utils/focus-backgrounds');
 const { organizeTasks } = require('./utils/todo-order');
 const registerRenderGateRoutes = require('./beta-tests/routes');
 const registerThemeRoutes = require('./themes/routes');
+const themeCatalog = require('./themes/catalog');
 
 const app = express();
 app.use(pino);
@@ -53,6 +54,7 @@ badWordModel.init();
 announcementModel.init();
 betaGateAttemptModel.init();
 themeModel.init();
+themeCatalog.syncCatalog(themeModel, path.join(__dirname, 'public', 'themes'));
 
 const buildIdModel = require('./utils/build-id').initializeBuildIds(db, path.join(dataDir, '.build-id-key'));
 const buildInfo = buildIdModel.createBuild({

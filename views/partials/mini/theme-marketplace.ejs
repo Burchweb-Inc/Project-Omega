@@ -1,25 +1,65 @@
 <% if (marketplaceThemes.length) { %>
   <div class="theme-marketplace-grid">
-    <% marketplaceThemes.forEach(theme => { const artist = users.find(account => account.id === theme.artistId); %>
-      <article class="theme-marketplace-card">
-        <iframe src="/themes/preview/<%= theme.id %>" title="Preview of <%= theme.name %>" sandbox="allow-scripts" aria-label="Theme preview"></iframe>
+    <% marketplaceThemes.forEach((theme, index) => {
+      const artist = users.find(account => account.id === theme.artistId);
+      const palette = theme.palette || {};
+      const active = activeThemeId === theme.id;
+    %>
+      <article class="theme-marketplace-card <%= active ? 'is-active' : '' %>" style="--theme-background:<%= palette.background || '#f3f5f6' %>;--theme-surface:<%= palette.surface || '#ffffff' %>;--theme-text:<%= palette.text || '#172125' %>;--theme-accent:<%= palette.accent || '#294e58' %>">
+        <div class="theme-card-preview" aria-hidden="true">
+          <div class="theme-window">
+            <aside class="theme-window-rail">
+              <span class="theme-window-brand">LockIn</span>
+              <span class="theme-window-nav is-selected"><i></i>Overview</span>
+              <span class="theme-window-nav"><i></i>Calendar</span>
+              <span class="theme-window-nav"><i></i>My groups</span>
+              <span class="theme-window-nav"><i></i>Tasks</span>
+              <span class="theme-window-bottom"><i></i>Study space</span>
+            </aside>
+            <div class="theme-window-main">
+              <div class="theme-window-topbar"><span>Tuesday, 10:30</span><span class="theme-window-avatar">A</span></div>
+              <div class="theme-window-content">
+                <span class="theme-window-greeting">YOUR DAY, IN FOCUS</span>
+                <strong>Make room<br>for what matters.</strong>
+                <p>A little progress adds up.</p>
+                <div class="theme-window-stats">
+                  <div><small>Focus time</small><b>2h 40m</b></div>
+                  <div><small>Tasks done</small><b>8 of 12</b></div>
+                </div>
+                <div class="theme-window-task"><i></i><span>Review biology notes</span><b>›</b></div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="theme-marketplace-copy">
-          <h2><%= theme.name %></h2>
+          <div class="theme-card-title">
+            <div><h2><%= theme.name %></h2></div>
+            <% if (active) { %><span class="theme-current-label" role="status">In use</span><% } %>
+          </div>
           <p><%= theme.description || 'A LockIn theme, made by an artist.' %></p>
-          <div class="theme-palette-swatches" aria-label="Theme colors">
-            <span style="background:<%= theme.palette.background %>" title="Background"></span>
-            <span style="background:<%= theme.palette.surface %>" title="Surface"></span>
-            <span style="background:<%= theme.palette.text %>" title="Text"></span>
-            <span style="background:<%= theme.palette.accent %>" title="Accent"></span>
+          <div class="theme-card-footer">
+            <div class="theme-palette-swatches" role="img" aria-label="Palette: background, surface, text, and accent colors">
+              <span style="background:<%= palette.background || '#f3f5f6' %>" title="Background"></span>
+              <span style="background:<%= palette.surface || '#ffffff' %>" title="Surface"></span>
+              <span style="background:<%= palette.text || '#172125' %>" title="Text"></span>
+              <span style="background:<%= palette.accent || '#294e58' %>" title="Accent"></span>
+            </div>
+            <small class="theme-artist-credit">By <%= theme.artistName || artist?.username || 'LockIn artist' %></small>
           </div>
           <div class="theme-marketplace-actions">
-            <form action="/themes/<%= theme.id %>/apply" method="post"><button class="lui-button <%= activeThemeId === theme.id ? 'lui-button-secondary' : '' %>" type="submit"><%= activeThemeId === theme.id ? 'Currently active' : 'Use this theme' %></button></form>
-            <small class="muted">By @<%= artist?.username || 'LockIn artist' %></small>
+            <% if (active) { %>
+              <button class="lui-button lui-button-secondary" type="button" disabled aria-current="true">Currently in use</button>
+            <% } else { %>
+              <form action="/themes/<%= theme.id %>/apply" method="post"><button class="lui-button" type="submit">Use this look</button></form>
+            <% } %>
+            <% if (artistMode) { %>
+              <form action="/themes/<%= theme.id %>/customize" method="post"><button class="lui-button lui-button-secondary" type="submit">Make an artist copy</button></form>
+            <% } %>
           </div>
         </div>
       </article>
     <% }) %>
   </div>
 <% } else { %>
-  <div class="theme-empty"><strong>The marketplace is getting its first colors.</strong><p>Artist-crafted themes will appear here after review.</p></div>
+  <div class="theme-empty"><strong>Nothing in the collection just yet.</strong><p>Approved artist palettes will appear here after review.</p></div>
 <% } %>

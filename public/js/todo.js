@@ -6,6 +6,7 @@ let focusReturnTarget = null;
 let focusTaskOffset = 0;
 let focusHasMoreTasks = false;
 let focusTaskTotal = 0;
+let focusNumberFlowAvailable = false;
 const focusBackgroundStorageKey = 'lockin.focus-mode.background';
 function todoTaskSource(task) {
   return task.sourceId || task.source === 'Unlinked course task' ? task.source || '' : '';
@@ -397,6 +398,15 @@ function renderFocusBackgrounds(payload) {
   const selectedWallpaper = preferredWallpaper || firstRecommended || firstCollectionWallpaper;
   updateFocusBackground(selectedWallpaper?.url || '');
 }
+async function loadFocusNumberFlow() {
+  try {
+    await import('number-flow');
+    focusNumberFlowAvailable = true;
+  } catch (error) {
+    console.error('Could not load NumberFlow for Focus Mode.', error);
+    focusNumberFlowAvailable = false;
+  }
+}
 async function loadCustomFocusBackgrounds() {
   const bank = focusScreen()?.querySelector('[data-focus-picker]');
   if (!bank || bank.dataset.customLoaded === 'true') return;
@@ -455,15 +465,16 @@ function renderFocusTask() {
     finish.hidden = false;
     finish.classList.remove('is-celebrating');
     requestAnimationFrame(() => finish.classList.add('is-celebrating'));
-    screen.querySelector('[data-focus-progress]').textContent = 'Session complete';
     window.clearTimeout(screen.focusReturnTimer);
     screen.focusReturnTimer = window.setTimeout(closeFocusMode, 4800);
     return;
   }
   finish.hidden = true;
   card.hidden = false;
+  const completeButton = card.querySelector('[data-focus-complete]');
   card.classList.remove('focus-card-completing', 'focus-card-entering');
-  card.querySelector('[data-focus-complete]').classList.remove('focus-completion-burst');
+  completeButton.classList.remove('focus-completion-burst');
+  completeButton.querySelector('span').textContent = 'Complete this task';
   const task = focusTasks[0];
   const source = screen.querySelector('[data-focus-source]');
   source.textContent = todoTaskSource(task);
@@ -472,9 +483,22 @@ function renderFocusTask() {
   const details = screen.querySelector('[data-focus-details]');
   details.textContent = task.details || '';
   details.hidden = !task.details;
-  screen.querySelector('[data-focus-count]').textContent = `${focusCompleted + 1} / ${focusTaskTotal}`;
-  screen.querySelector('[data-focus-progress]').textContent = `${count} task${count === 1 ? '' : 's'} left in this session`;
-  screen.querySelector('[data-focus-complete]').disabled = false;
+  const remaining = Math.max(focusTaskTotal - focusCompleted, count);
+  const number = screen.querySelector('[data-focus-count]');
+  const countLabel = screen.querySelector('[data-focus-count-label]');
+  const countAnnouncement = screen.querySelector('[data-focus-count-announcement]');
+  const taskLabel = remaining === 1 ? 'task remaining' : 'tasks remaining';
+  countLabel.textContent = taskLabel;
+  countAnnouncement.textContent = `${remaining} ${taskLabel}`;
+  if (focusNumberFlowAvailable && typeof number.update === 'function') {
+    number.transformTiming = { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+    number.spinTiming = { duration: 360, easing: 'cubic-bezier(.2, .8, .2, 1)' };
+    number.opacityTiming = { duration: 160, easing: 'ease-out' };
+    number.update(remaining);
+  } else {
+    number.textContent = String(remaining);
+  }
+  completeButton.disabled = false;
   requestAnimationFrame(() => card.classList.add('focus-card-entering'));
 }
 function closeFocusMode() {
@@ -537,11 +561,11 @@ async function startFocusMode(button) {
   screen.querySelector('[data-focus-loading]').hidden = false;
   screen.querySelector('[data-focus-error]').hidden = true;
   screen.querySelector('[data-focus-retry]').hidden = true;
-  screen.querySelector('[data-focus-progress]').textContent = 'Preparing your focus session';
   document.body.classList.add('focus-mode-open');
   screen.querySelector('[data-focus-exit]').focus();
   void loadCustomFocusBackgrounds();
   try {
+    await loadFocusNumberFlow();
     await loadFocusTasksPage();
     renderFocusTask();
   } catch (error) {
@@ -552,6 +576,32 @@ async function startFocusMode(button) {
   } finally {
     button.disabled = false;
   }
+}
+function burstFocusConfetti(screen, origin) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  screen.querySelector('.focus-confetti-burst')?.remove();
+  const screenBounds = screen.getBoundingClientRect();
+  const originBounds = origin.getBoundingClientRect();
+  const burst = document.createElement('span');
+  burst.className = 'focus-confetti-burst';
+  burst.setAttribute('aria-hidden', 'true');
+  burst.style.left = `${originBounds.left + originBounds.width / 2 - screenBounds.left}px`;
+  burst.style.top = `${originBounds.top + originBounds.height / 2 - screenBounds.top}px`;
+  const colors = ['#f1c783', '#e4956b', '#a7cbc1', '#fff4d8', '#79a7a1'];
+  for (let index = 0; index < 30; index += 1) {
+    const angle = (Math.PI * 2 * index) / 30 + (Math.random() - 0.5) * 0.22;
+    const distance = 90 + Math.random() * 145;
+    const piece = document.createElement('i');
+    piece.className = `focus-confetti-piece${index % 3 === 0 ? ' is-ribbon' : ''}`;
+    piece.style.setProperty('--focus-confetti-color', colors[index % colors.length]);
+    piece.style.setProperty('--focus-confetti-x', `${Math.cos(angle) * distance}px`);
+    piece.style.setProperty('--focus-confetti-y', `${Math.sin(angle) * distance - 28}px`);
+    piece.style.setProperty('--focus-confetti-turn', `${Math.round(Math.random() * 720 - 360)}deg`);
+    piece.style.setProperty('--focus-confetti-delay', `${Math.round(Math.random() * 90)}ms`);
+    burst.append(piece);
+  }
+  screen.append(burst);
+  window.setTimeout(() => burst.remove(), 1300);
 }
 async function completeFocusTask() {
   const screen = focusScreen();
@@ -570,7 +620,9 @@ async function completeFocusTask() {
     if (!response.ok || payload.error || !payload.task?.done) throw new Error(payload.error || 'This task could not be marked complete.');
     screen.querySelector('[data-focus-card]').classList.add('focus-card-completing');
     button.classList.add('focus-completion-burst');
-    await waitForTodoAnimation(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1750);
+    button.querySelector('span').textContent = 'Nicely done';
+    burstFocusConfetti(screen, button);
+    await waitForTodoAnimation(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 1300);
     focusTasks.shift();
     focusCompleted += 1;
     renderFocusTask();

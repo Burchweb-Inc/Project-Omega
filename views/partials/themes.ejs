@@ -1,80 +1,71 @@
 <style>
-  .themes-page {
-    max-width: 1180px;
+  .themes-page { max-width: 1320px; }
+  .themes-page > .page-heading { margin: 28px 0 38px; }
+  .themes-page > .page-heading h1 { max-width: 680px; font-size: clamp(42px, 6vw, 68px); letter-spacing: -.065em; line-height: .98; }
+  .themes-page > .page-heading .lead { max-width: 520px; margin-top: 15px; font-size: 15px; }
+  .theme-marketplace-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .theme-marketplace-heading h2 { margin: 0; font-size: 22px; letter-spacing: -.035em; }
+  .theme-marketplace-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
+  .theme-marketplace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr)); gap: 22px; }
+  .theme-marketplace-card { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--white); transition: border-color .2s ease, transform .2s ease; }
+  .theme-marketplace-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--theme-accent), var(--line) 45%); }
+  .theme-marketplace-card.is-active { border-color: var(--theme-accent); }
+  .theme-card-preview { padding: 14px; background: var(--theme-background); }
+  .theme-window { display: grid; grid-template-columns: 102px minmax(0, 1fr); min-height: 220px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--theme-text), transparent 82%); border-radius: 9px; background: var(--theme-surface); color: var(--theme-text); box-shadow: 0 9px 24px #17212512; }
+  .theme-window-rail { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 13px 8px; background: var(--theme-accent); color: var(--theme-surface); }
+  .theme-window-brand { margin: 0 5px 12px; font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: -.04em; }
+  .theme-window-nav { display: flex; align-items: center; gap: 6px; min-height: 25px; padding: 4px 5px; border-radius: 4px; font-size: 8px; opacity: .8; }
+  .theme-window-nav i, .theme-window-bottom i { width: 8px; height: 8px; flex: 0 0 auto; border: 1px solid currentColor; border-radius: 2px; opacity: .8; }
+  .theme-window-nav.is-selected { background: color-mix(in srgb, var(--theme-surface), transparent 78%); opacity: 1; }
+  .theme-window-bottom { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 7px 5px 0; border-top: 1px solid color-mix(in srgb, var(--theme-surface), transparent 72%); font-size: 7px; opacity: .82; }
+  .theme-window-main { min-width: 0; background: var(--theme-background); }
+  .theme-window-topbar { display: flex; align-items: center; justify-content: space-between; min-height: 34px; padding: 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--theme-text), transparent 88%); background: var(--theme-surface); font-size: 8px; }
+  .theme-window-avatar { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: var(--theme-accent); color: var(--theme-surface); font-size: 8px; }
+  .theme-window-content { padding: 15px 16px; }
+  .theme-window-greeting { display: block; margin-bottom: 7px; color: var(--theme-accent); font-size: 7px; font-weight: 700; letter-spacing: .11em; }
+  .theme-window-content > strong { display: block; font-family: 'Space Grotesk', sans-serif; font-size: clamp(17px, 2.4vw, 24px); letter-spacing: -.055em; line-height: 1.02; }
+  .theme-window-content > p { margin: 6px 0 11px; font-size: 8px; opacity: .72; }
+  .theme-window-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .theme-window-stats > div { display: grid; gap: 4px; padding: 8px; border: 1px solid color-mix(in srgb, var(--theme-text), transparent 89%); border-radius: 5px; background: var(--theme-surface); }
+  .theme-window-stats small { font-size: 7px; opacity: .72; }
+  .theme-window-stats b { font-size: 11px; }
+  .theme-window-task { display: flex; align-items: center; gap: 7px; margin-top: 6px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--theme-text), transparent 89%); border-radius: 5px; background: var(--theme-surface); font-size: 7px; }
+  .theme-window-task i { width: 9px; height: 9px; border: 1px solid var(--theme-accent); border-radius: 3px; }
+  .theme-window-task span { flex: 1; }
+  .theme-marketplace-copy { padding: 17px 18px 18px; }
+  .theme-card-title { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+  .theme-card-index { display: block; margin-bottom: 5px; color: var(--muted); font-size: 9px; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+  .theme-card-title h2 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 21px; letter-spacing: -.045em; }
+  .theme-current-label { flex: 0 0 auto; padding-top: 3px; color: var(--theme-accent); font-size: 10px; font-weight: 700; }
+  .theme-marketplace-copy > p { min-height: 36px; margin: 7px 0 14px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .theme-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .theme-palette-swatches { display: flex; gap: 6px; }
+  .theme-palette-swatches span { width: 21px; height: 21px; border: 1px solid color-mix(in srgb, var(--theme-text), transparent 84%); border-radius: 50%; }
+  .theme-artist-credit { color: var(--muted); font-size: 10px; }
+  .theme-marketplace-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .theme-marketplace-actions form { margin: 0; }
+  .theme-marketplace-actions .lui-button { min-height: 38px; }
+  .theme-empty { padding: 32px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); }
+  .theme-empty p { margin-bottom: 0; }
+  .theme-notice { margin-bottom: 18px; }
+  @media (max-width: 600px) {
+    .themes-page > .page-heading { margin: 18px 0 28px; }
+    .theme-marketplace-heading { align-items: flex-start; }
+    .theme-marketplace-grid { gap: 15px; }
+    .theme-card-preview { padding: 10px; }
+    .theme-window { grid-template-columns: 84px minmax(0, 1fr); min-height: 205px; }
+    .theme-window-rail { padding: 11px 6px; }
+    .theme-window-content { padding: 13px 10px; }
+    .theme-marketplace-actions { display: grid; grid-template-columns: 1fr; }
+    .theme-marketplace-actions form, .theme-marketplace-actions .lui-button { width: 100%; }
   }
-
-  .theme-marketplace-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-    gap: 18px;
-  }
-
-  .theme-marketplace-card {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--white);
-  }
-
-  .theme-marketplace-card iframe {
-    display: block;
-    width: 100%;
-    height: 245px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-    background: #f3f5f6;
-  }
-
-  .theme-marketplace-copy {
-    padding: 18px;
-  }
-
-  .theme-marketplace-copy h2 {
-    margin: 0 0 5px;
-    font-size: 19px;
-  }
-
-  .theme-marketplace-copy p {
-    min-height: 42px;
-    margin: 0 0 14px;
-    color: var(--muted);
-  }
-
-  .theme-marketplace-actions {
-    display: flex;
-    gap: 9px;
-    flex-wrap: wrap;
-  }
-
-  .theme-palette-swatches {
-    display: flex;
-    gap: 6px;
-    margin: 0 0 14px;
-  }
-
-  .theme-palette-swatches span {
-    width: 24px;
-    height: 24px;
-    border: 1px solid #0002;
-    border-radius: 50%;
-  }
-
-  .theme-empty {
-    padding: 32px;
-    border: 1px dashed var(--line);
-    border-radius: 14px;
-    color: var(--muted);
-  }
-
-  .theme-notice {
-    margin-bottom: 18px;
-  }
+  @media (prefers-reduced-motion: reduce) { .theme-marketplace-card { transition: none; } }
 </style>
 <section class="content-wrap themes-page">
   <div class="page-heading hero-heading">
     <div>
-      <h1>Make the space yours.</h1>
-      <p class="lead">Choose a carefully crafted look for your LockIn workspace.</p>
+      <h1>Set the tone.</h1>
+      <p class="lead">A workspace should feel like a place you want to return to. Find a palette that feels like yours.</p>
     </div>
   </div>
   <% if (locals.error) { %>
@@ -88,13 +79,13 @@
           <% if (locals.reset) { %>
             <p class="theme-notice success-message" role="status">Your default LockIn colors are back.</p>
             <% } %>
-              <div class="admin-section-heading">
+              <div class="theme-marketplace-heading">
                 <div>
-                  <h2>Available themes</h2>
+                  <h2>The collection</h2>
+                  <p>Built-in palettes and artist-made work, all in one place.</p>
                 </div>
                 <% if (activeThemeId) { %>
-                  <form action="/themes/reset" method="post"><button class="lui-button lui-button-secondary"
-                      type="submit">Use default colors</button></form>
+                  <form action="/themes/reset" method="post"><button class="lui-button lui-button-secondary" type="submit">Restore default colors</button></form>
                   <% } %>
               </div>
               <%- include('mini/theme-marketplace', { marketplaceThemes, activeThemeId }) %>
