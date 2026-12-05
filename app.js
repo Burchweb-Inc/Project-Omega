@@ -1343,7 +1343,7 @@ app.post('/org/:id/courses/:courseId/items', requireUser, async (request, respon
   if (dueDates.error) return sendMutation(request, response, { error: dueDates.error }, `/org/${request.params.id}/course/${request.params.courseId}`);
   const policyError = await contentPolicyError({ type: 'course-item', text: request.body.title });
   if (policyError) return sendMutation(request, response, { error: policyError }, `/org/${request.params.id}/course/${request.params.courseId}`);
-  const item = { id: id(), title: String(request.body.title || '').trim(), details: String(request.body.details || '').trim(), links: await taskLinkPreviews({ title: String(request.body.title || '').trim(), details: String(request.body.details || '').trim(), ...dueDates }), type: request.body.type, done: request.body.type !== 'Event' ? false : null, comments: [], verifiedBy: [], downvotedBy: [], createdBy: request.user.id, position: course.items.length, past: false };
+  const item = { id: id(), title: String(request.body.title || '').trim(), details: String(request.body.details || '').trim(), ...dueDates, links: await taskLinkPreviews({ title: String(request.body.title || '').trim(), details: String(request.body.details || '').trim(), ...dueDates }), type: request.body.type, done: request.body.type !== 'Event' ? false : null, comments: [], verifiedBy: [], downvotedBy: [], createdBy: request.user.id, position: course.items.length, past: false };
   item.past = orgModel.isPastAssignment(org, item);
   if (!item.title) return sendMutation(request, response, { error: 'A title is required.' }, `/org/${org.id}/course/${course.id}`);
   course.items.push(item); saveOrg(org); emitCourse(org, course, 'course:item-created', { item, orgId: org.id, courseId: course.id });

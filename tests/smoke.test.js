@@ -50,6 +50,7 @@ assert.match(client, /todo:task-added[\s\S]*animateTaskListPositions/, 'Personal
 assert.match(pagesStyles, /\.task-creation-pending/, 'Task creation forms should show a subtle in-progress state.');
 assert.match(todoView, /aria-modal="true" aria-labelledby="quick-task-title"/, 'The personal task composer should expose an accessible dialog label.');
 assert.match(app, /items\/reorder/, 'Course tasks should have a reorder endpoint.');
+assert.match(app, /const item = \{[^;\n]*\.\.\.dueDates,[^;\n]*links: await taskLinkPreviews/, 'Course item creation should persist its submitted due dates.');
 assert.match(app, /app\.post\('\/tasks\/reorder'/, 'Personal task reordering should use the endpoint called by the Todo client.');
 assert.match(app, /app\.post\('\/tasks\/organize'/, 'AI-organized task order should be persisted on the server.');
 assert.match(client, /fetch\('\/tasks\/organize'/, 'AI organize should save its ordering instead of changing only the UI.');
