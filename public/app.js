@@ -84,6 +84,8 @@ function bindInteractions() {
   bindLockInStudyNudge();
   bindLockUiComponentDecoration();
   bindTransientBanners();
+  bindCopyButtons();
+  bindConfirmForms();
   bindSidebarToggle();
   bindPopupMenus();
   bindLockUiGallery();

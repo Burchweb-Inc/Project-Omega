@@ -9,7 +9,6 @@ const creators = require('./config/creators');
 const express = require('express');
 const http = require('http');
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
 const packageInfo = require('./package.json');
 const { marked } = require('marked');
@@ -22,6 +21,7 @@ const { discoverAppleCalendar, syncAppleReminders, syncGoogleTasks } = require('
 const { isSyncDue, isSyncSchedule, syncInterval } = require('./utils/task-sync-schedule');
 const { taskSyncConfiguration } = require('./utils/task-sync-config');
 const createUserRouter = require('./users/routes');
+const { encrypt: encryptData, decrypt: decryptData } = require('./utils/task-encryption');
 const siteAdminUserPage = require('./utils/site-admin-user-page');
 const { DASHBOARD_FEED_PAGE_SIZE, dashboardFeedPage, sortDashboardFeedItems } = require('./utils/dashboard-feed');
 const { discoverFocusBackgrounds } = require('./utils/focus-backgrounds');
@@ -32,6 +32,8 @@ const { dueImportance, normalizeLink, normalizeTask, refreshTaskState } = requir
 const registerRenderGateRoutes = require('./beta-tests/routes');
 const registerThemeRoutes = require('./themes/routes');
 const themeCatalog = require('./themes/catalog');
+const registerSsoRoutes = require('./sso/routes');
+const createRequestProtection = require('./server/request-protection');
 
 const app = express();
 // Behind the reverse proxy the socket address is the proxy, so the login limiter and
@@ -42,12 +44,35 @@ else if (/^\d+$/.test(trustProxy) && trustProxy !== '0') app.set('trust proxy', 
 else if (trustProxy && !['false', 'off', 'no'].includes(trustProxy)) app.set('trust proxy', trustProxy);
 app.use(pino);
 
+app.use(createRequestProtection({
+  getOrigin: (request) => publicOrigin(request),
+  mutationLimit: process.env.MUTATION_RATE_LIMIT,
+  authLimit: process.env.AUTH_RATE_LIMIT,
+  windowMs: process.env.MUTATION_RATE_WINDOW_MS
+}));
+
 const taskSyncConfig = taskSyncConfiguration(config);
 const TODO_TASK_PAGE_SIZE = 10;
 const port = require('./server/port')(process.argv[2], process.env.PORT);
 const host = process.env.HOST || '0.0.0.0';
 const serviceWorkerVersion = 'lockin-sw-20261113-3';
 const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+const publicBaseUrl = (() => {
+  const value = String(process.env.PUBLIC_URL || process.env.ORIGIN || '').trim();
+  if (!value) {
+    if (process.env.NODE_ENV === 'production') throw new Error('PUBLIC_URL is required in production.');
+    return '';
+  }
+  let parsed;
+  try { parsed = new URL(value); } catch (error) { throw new Error('PUBLIC_URL must be an absolute URL.'); }
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('PUBLIC_URL must use http or https.');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+    throw new Error('PUBLIC_URL must be a bare origin without a path, query, or fragment.');
+  }
+  if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') throw new Error('PUBLIC_URL must use https in production.');
+  return parsed.origin;
+})();
+const oidcSigner = require('./sso/oidc')(dataDir);
 const db = require('./server/database')(dataDir);
 
 const userModel = require('./users/model')(db); // user table and functions to access it are imported here
@@ -57,6 +82,7 @@ const feedbackModel = require('./feedback/model')(db);
 const announcementModel = require('./announcements/model')(db);
 const badWordModel = require('./bad-words/model')(db);
 const themeModel = require('./themes/model')(db);
+const ssoModel = require('./sso/model')(db);
 
 userModel.init(); // creates and migrates the user table when needed
 orgModel.init();
@@ -66,6 +92,7 @@ announcementModel.init();
 betaGateAttemptModel.init();
 themeModel.init();
 themeCatalog.syncCatalog(themeModel, path.join(__dirname, 'public', 'themes'));
+ssoModel.init();
 
 const buildIdModel = require('./utils/build-id').initializeBuildIds(db, path.join(dataDir, '.build-id-key'));
 const buildInfo = buildIdModel.createBuild({
@@ -98,37 +125,6 @@ const courseReorderWindows = new Map();
 const ipLocationCache = new Map();
 const breakoutPresence = new Map();
 const breakoutPingWindows = new Map();
-
-function loadTaskEncryptionKey() {
-  if (process.env.TASK_ENCRYPTION_KEY) {
-    const key = Buffer.from(process.env.TASK_ENCRYPTION_KEY, 'base64url');
-    if (key.length !== 32) throw new Error('TASK_ENCRYPTION_KEY must decode to exactly 32 bytes.');
-    return key;
-  }
-  const keyPath = path.join(dataDir, '.task-encryption-key');
-  if (!fs.existsSync(keyPath)) fs.writeFileSync(keyPath, crypto.randomBytes(32), { mode: 0o600 });
-  fs.chmodSync(keyPath, 0o600);
-  const key = fs.readFileSync(keyPath);
-  if (key.length !== 32) throw new Error(`${keyPath} must contain exactly 32 bytes.`);
-  return key;
-}
-
-const taskEncryptionKey = loadTaskEncryptionKey();
-
-function encryptData(value) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', taskEncryptionKey, iv);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return `v1:${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${ciphertext.toString('base64url')}`;
-}
-
-function decryptData(storedValue) {
-  if (!storedValue?.startsWith('v1:')) return JSON.parse(storedValue || 'null');
-  const [, encodedIv, encodedTag, encodedCiphertext] = storedValue.split(':');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', taskEncryptionKey, Buffer.from(encodedIv, 'base64url'));
-  decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
-  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(encodedCiphertext, 'base64url')), decipher.final()]).toString('utf8'));
-}
 
 async function syncUserTaskIntegrations(user, providers = ['googleTasks', 'appleReminders']) {
   if (!taskSyncConfig.enabled) return { busy: false, disabled: true, synced: [], errors: [] };
@@ -197,6 +193,25 @@ function saveOrg(org) {
 const users = userModel.all();
 if (userModel.needsEncryptionMigration()) userModel.persistState(users);
 
+function bootstrapFirstSiteAdmin() {
+  const username = String(process.env.BOOTSTRAP_ADMIN_USERNAME || '').trim().toLowerCase();
+  const password = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '');
+  if (!username && !password) return;
+  if (!username || !password) throw new Error('BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD must be set together.');
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error('BOOTSTRAP_ADMIN_USERNAME must be 3 to 24 lowercase letters, numbers, or underscores.');
+  if (password.length < 12) throw new Error('BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters.');
+  const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+  if (userCount > 0) {
+    console.warn('BOOTSTRAP_ADMIN_* is ignored because the database already contains users.');
+    return;
+  }
+  const name = String(process.env.BOOTSTRAP_ADMIN_NAME || 'Site Admin').trim().slice(0, 80) || 'Site Admin';
+  users.push({ id: id(), name, username, age: 18, passwordHash: passwordHash(password), isSiteAdmin: true, tasks: [], settings: {} });
+  persistState();
+  console.log(`Created the first site admin @${username}. Remove BOOTSTRAP_ADMIN_PASSWORD from the environment.`);
+}
+
+bootstrapFirstSiteAdmin();
 
 function id() { return crypto.randomBytes(4).toString('hex'); }
 function slug(value) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || id(); }
@@ -209,9 +224,15 @@ function parseCookies(request) {
     return [key, safeDecodeUriComponent(value.join('='))];
   }));
 }
+function secureCookieSuffix() {
+  return process.env.NODE_ENV === 'production' || publicBaseUrl.startsWith('https:') ? '; Secure' : '';
+}
 function setSession(response, userId) {
   const token = sessions.create(userId);
-  response.setHeader('Set-Cookie', `session=${token}; HttpOnly; Path=/; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+  response.setHeader('Set-Cookie', `session=${token}; HttpOnly; Path=/; SameSite=Lax${secureCookieSuffix()}`);
+}
+function clearSession(token) {
+  sessions.delete(token);
 }
 function sessionUserId(request) {
   return sessions.userIdForToken(parseCookies(request).session);
@@ -253,8 +274,7 @@ function snarkyTypeIdentity(user) {
   return user?.settings?.snarkyType || null;
 }
 function snarkyTypeCallbackUrl(request, state = '') {
-  const origin = process.env.PUBLIC_URL || `${request.protocol}://${request.get('host')}`;
-  const callback = new URL('/auth/snarkytype/callback', origin);
+  const callback = new URL('/auth/snarkytype/callback', publicOrigin(request));
   if (state) callback.searchParams.set('state', state);
   return callback.toString();
 }
@@ -396,6 +416,30 @@ function parseCourseDueDates(body, course) {
   }
   return { dueA, dueB, due: dueA || dueB || 'No date' };
 }
+function courseDayForUser(user, course) {
+  return user?.settings?.courseDays?.[course.id] === 'B' ? 'B' : 'A';
+}
+function courseItemDue(item, day) {
+  const hasABDates = Object.hasOwn(item, 'dueA') || Object.hasOwn(item, 'dueB');
+  if (!hasABDates) return item.due || 'No date';
+  return item[`due${day}`] || 'No date';
+}
+function parseCourseDueDates(body, course) {
+  if (!course.abDayEnabled) return { due: String(body.due || '').trim() || 'No date' };
+  let dueA = String(body.dueA || '').trim();
+  let dueB = String(body.dueB || '').trim();
+  for (const due of [dueA, dueB]) {
+    if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(new Date(`${due}T00:00:00.000Z`).getTime()) || new Date(`${due}T00:00:00.000Z`).toISOString().slice(0, 10) !== due)) {
+      return { error: 'Enter valid A-day and B-day due dates.' };
+    }
+  }
+  if (!dueA && !dueB) return { error: 'Enter at least one A-day or B-day due date.' };
+  if (body.dueSameForBoth === 'true') {
+    dueA ||= dueB;
+    dueB ||= dueA;
+  }
+  return { dueA, dueB, due: dueA || dueB || 'No date' };
+}
 function fallbackIpLocation() { return { timezone: 'UTC', locale: 'en-US' }; }
 function courseDateLocale(countryCode) { return countryCode === 'US' ? 'en-US' : 'en-GB'; }
 async function ipLocation(ip) {
@@ -497,7 +541,10 @@ function requireUser(request, response, next) {
 }
 function membership(org, user) { return org && user ? org.members.find((member) => member.userId === user.id) : null; }
 function pendingInvite(org, user) { return org && user ? (org.pendingInvites || []).find((invite) => invite.userId === user.id) : null; }
-function canonicalUrl(request) { return `${process.env.PUBLIC_URL || 'https://lockedin.burchweb.com'}${request.path}`; }
+function canonicalUrl(request) { return `${publicOrigin(request)}${request.path}`; }
+function publicOrigin(request) {
+  return (publicBaseUrl || `${request.protocol}://${request.get('host')}`).replace(/\/+$/, '');
+}
 function escapeHtmlServer(value) { return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character])); }
 function trimmedLinkLabel(url) { try { const parsed = new URL(url); return `${parsed.hostname.replace(/^www\./i, '')}${parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '')}`; } catch (error) { return String(url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[?#]/)[0].replace(/\/$/, ''); } }
 function renderLinkedText(text, links = []) {
@@ -560,9 +607,34 @@ function siteAdminPageData(request) {
     buildInfo,
     buildIdInput: '',
     buildDecodeResult: null,
-    buildDecodeError: ''
+    buildDecodeError: '',
+    ssoClients: ssoModel.all(),
+    ssoIssuer: publicOrigin(request),
+    developerNotice: {
+      'redirect-added': { tone: 'success', message: 'Redirect URL approved.' },
+      'redirect-removed': { tone: 'success', message: 'Redirect URL removed.' },
+      'integration-deleted': { tone: 'success', message: 'Integration deleted.' },
+      'integration-missing': { tone: 'error', message: 'That integration no longer exists.' },
+      'redirect-invalid': { tone: 'error', message: 'Enter a valid HTTPS redirect URL. HTTP is allowed only for localhost.' },
+      'redirect-last': { tone: 'error', message: 'Keep at least one approved redirect URL. Delete the integration instead.' }
+    }[request.query.notice] || null,
+    developerError: '',
+    developerForm: null
   };
 }
+registerSsoRoutes({
+  app,
+  ssoModel,
+  oidcSigner,
+  users,
+  orgModel,
+  publicOrigin,
+  requireUser,
+  requireSiteAdmin,
+  render,
+  sendMutation,
+  parseCookies
+});
 function renderAnnouncementMarkdown(markdown) {
   const rendered = marked.parse(String(markdown || ''), { breaks: true, gfm: true });
   return sanitizeHtml(rendered, {
@@ -689,7 +761,6 @@ app.get('/auth/snarkytype/callback', async (request, response) => {
     const linkRequest = stateLinkRequest || takeSnarkyTypeLink(linkId);
     const linkUser = linkRequest && users.find((user) => user.id === linkRequest.userId);
     const linkNext = linkRequest?.next || next;
-    const activeUser = currentUser(request);
     if (mode === 'link' && linkUser) {
       if (linkedUser && linkedUser.id !== linkUser.id) return response.redirect('/settings?error=snarkytype-linked');
       linkUser.settings = { ...(linkUser.settings || {}), snarkyType: profile };
@@ -702,7 +773,7 @@ app.get('/auth/snarkytype/callback', async (request, response) => {
       return response.redirect(next);
     }
     const pendingId = rememberSnarkyTypePending(profile, mode, next);
-    response.setHeader('Set-Cookie', `snarky_pending=${pendingId}; HttpOnly; Path=/; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+    response.setHeader('Set-Cookie', `snarky_pending=${pendingId}; HttpOnly; Path=/; SameSite=Lax${secureCookieSuffix()}`);
     return response.redirect(`/signup?snarky=1&next=${encodeURIComponent(next)}`);
   } catch (error) {
     console.error('SnarkyType authentication failed', error.message);
@@ -756,8 +827,8 @@ app.post('/login', (request, response) => {
 });
 
 app.post('/logout', (request, response) => {
-  sessions.delete(parseCookies(request).session);
-  response.setHeader('Set-Cookie', 'session=; HttpOnly; Max-Age=0; Path=/'); response.redirect('/');
+  clearSession(parseCookies(request).session);
+  response.setHeader('Set-Cookie', `session=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax${secureCookieSuffix()}`); response.redirect('/');
 });
 
 app.post('/notifications/:notificationId/read', requireUser, (request, response) => {
@@ -1185,7 +1256,7 @@ app.post('/settings/delete', requireUser, (request, response) => {
   const orgs = orgModel.all();
   orgs.forEach((org) => { org.members = (org.members || []).filter((member) => member.userId !== deletedUserId); org.pendingInvites = (org.pendingInvites || []).filter((invite) => invite.userId !== deletedUserId); org.groups = (org.groups || []).filter((group) => group.createdBy !== deletedUserId).map((group) => ({ ...group, members: (group.members || []).filter((memberId) => memberId !== deletedUserId) })); saveOrg(org); });
   sessions.deleteForUser(deletedUserId);
-  users.splice(users.findIndex((user) => user.id === deletedUserId), 1); persistState(); response.setHeader('Set-Cookie', 'session=; HttpOnly; Max-Age=0; Path=/'); return sendMutation(request, response, { deletedAccount: true, successMessage: 'Your account has been deleted.' }, '/');
+  users.splice(users.findIndex((user) => user.id === deletedUserId), 1); persistState(); response.setHeader('Set-Cookie', `session=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax${secureCookieSuffix()}`); return sendMutation(request, response, { deletedAccount: true, successMessage: 'Your account has been deleted.' }, '/');
 });
 app.get('/todo', requireUser, async (request, response) => {
   const location = await userDateLocation(request.user, request);
