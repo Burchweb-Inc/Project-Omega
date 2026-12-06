@@ -281,14 +281,14 @@ test('forUserOrInvite includes public orgs, memberships, and pending invitations
   assert.deepEqual(model.forUserOrInvite('').map((org) => org.id), []);
 });
 
-test('copyCandidatesForUser only returns orgs where the user is a member', (context) => {
+test('memberOrgs only returns orgs where the user is a member', (context) => {
   const { model } = createModel(context);
   model.save(orgData('member-org', 'Member org', { members: [{ userId: 'user-1', role: 'editor' }] }));
   model.save(orgData('public-org', 'Public org', { visibility: 'public' }));
   model.save(orgData('invite-org', 'Invite org', { pendingInvites: [{ userId: 'user-1' }] }));
 
-  assert.deepEqual(model.copyCandidatesForUser('user-1').map((org) => org.id), ['member-org']);
-  assert.deepEqual(model.copyCandidatesForUser('').map((org) => org.id), []);
+  assert.deepEqual(model.memberOrgs('user-1').map((org) => org.id), ['member-org']);
+  assert.deepEqual(model.memberOrgs('').map((org) => org.id), []);
 });
 
 test('feedFor returns items from courses in public orgs and orgs where the user is a member', (context) => {

@@ -79,22 +79,20 @@ function orgDatabaseValues(org) {
 function slug(value) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || id(); }
 function secureSlug(value) { return `${slug(value).slice(0, 24)}-${crypto.randomBytes(24).toString('base64url')}`; }
 function breakoutTaskSlug(item) { return `${slug(item.title)}-${item.id.slice(-8)}`; }
-function dueImportance(due) {
-  if (!due || due === 'No date') return 'Unscheduled';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const dueDate = new Date(`${due}T00:00:00`); const days = Math.round((dueDate - today) / 86400000);
-  if (days < 0) return 'Overdue'; if (days === 0) return 'Today'; if (days <= 3) return 'Soon'; return 'Later';
-}
+const timezoneValidity = new Map();
 
 function isValidTimezone(timezone) {
   if (typeof timezone !== 'string' || !timezone) return false;
+  if (timezoneValidity.has(timezone)) return timezoneValidity.get(timezone);
+  let valid = true;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: timezone });
-    return true;
   } catch (error) {
-    if (error instanceof RangeError) return false;
-    throw error;
+    if (!(error instanceof RangeError)) throw error;
+    valid = false;
   }
+  timezoneValidity.set(timezone, valid);
+  return valid;
 }
 
 function isValidAssignmentPastTime(time) {
@@ -103,16 +101,34 @@ function isValidAssignmentPastTime(time) {
   return hours <= 23 && minutes <= 59;
 }
 
+const dateTimeFormatters = new Map();
+
+// Constructing an Intl.DateTimeFormat costs far more than formatting with it, and
+// every past-assignment check used to build a new one for the same time zone.
+function dateTimeFormatter(timezone) {
+  const key = typeof timezone === 'string' && timezone ? timezone : 'UTC';
+  let formatter = dateTimeFormatters.get(key);
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat('en-US', {
+        timeZone: key,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+      });
+    } catch (error) {
+      formatter = dateTimeFormatter('UTC');
+    }
+    dateTimeFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 function currentDateTimeInTimezone(timezone, now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: isValidTimezone(timezone) ? timezone : 'UTC',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23'
-  }).formatToParts(now);
+  const parts = dateTimeFormatter(timezone).formatToParts(now);
   const date = Object.fromEntries(parts.map((part) => [part.type, part.value]));
   return {
     date: `${date.year}-${date.month}-${date.day}`,
@@ -284,6 +300,13 @@ function loadOrgByOrgShareCode(db, shareCode) {
   return row ? parseOrgPayload(row) : null;
 }
 
+// One definition of "is this user a member", shared by the orgs-for-a-user queries.
+const MEMBER_MATCHES_SQL = `EXISTS (
+  SELECT 1
+  FROM json_each(orgs.payload, '$.members') AS members
+  WHERE json_extract(members.value, '$.userId') = ?
+)`;
+
 function loadOrgsForUser(db, userId) {
   if (!userId) return [];
 
@@ -291,14 +314,7 @@ function loadOrgsForUser(db, userId) {
     SELECT orgs.*
     FROM orgs
     WHERE is_active = 1
-      AND (
-        orgs.visibility = 'public'
-        OR EXISTS (
-          SELECT 1
-          FROM json_each(orgs.payload, '$.members') AS members
-          WHERE json_extract(members.value, '$.userId') = ?
-        )
-      )
+      AND (orgs.visibility = 'public' OR ${MEMBER_MATCHES_SQL})
     ORDER BY orgs.updated_at ASC
   `).all(userId);
 
@@ -314,11 +330,20 @@ function loadOrgsForUserOrInvite(db, userId) {
   );
 }
 
-function loadCopyCandidatesForUser(db, userId) {
+// Orgs the user actually belongs to: no public orgs, no pending invitations.
+// Filtering in SQL keeps autocomplete from parsing every org on each keystroke.
+function loadOrgsForMember(db, userId) {
   if (!userId) return [];
-  return loadOrgsFromDatabase(db).filter((org) =>
-    org.members.some((member) => member.userId === userId)
-  );
+
+  const rows = db.prepare(`
+    SELECT orgs.*
+    FROM orgs
+    WHERE is_active = 1
+      AND ${MEMBER_MATCHES_SQL}
+    ORDER BY orgs.updated_at ASC
+  `).all(userId);
+
+  return rows.map(parseOrgPayload);
 }
 
 module.exports = (db) => ({
@@ -330,7 +355,7 @@ module.exports = (db) => ({
   byOrgShareCode: (shareCode) => loadOrgByOrgShareCode(db, shareCode),
   orgsFor: (userId) => loadOrgsForUser(db, userId),
   forUserOrInvite: (userId) => loadOrgsForUserOrInvite(db, userId),
-  copyCandidatesForUser: (userId) => loadCopyCandidatesForUser(db, userId),
+  memberOrgs: (userId) => loadOrgsForMember(db, userId),
   feedFor: (userId) => loadOrgsForUser(db, userId).flatMap((org) => org.courses.flatMap((course) => course.items.map((item) => ({ ...item, org, course })))),
   isValidTimezone,
   isValidAssignmentPastTime,

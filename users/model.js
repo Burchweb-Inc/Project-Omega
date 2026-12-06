@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { normalizeTask } = require('../utils/task-shape');
 const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 let taskEncryptionMigrationNeeded = false;
 
@@ -34,16 +35,6 @@ function decryptTasks(storedTasks) {
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(encodedCiphertext, 'base64url')), decipher.final()]).toString('utf8'));
 }
 
-function normalizeTask(task, index = 0) { return { ...task, details: task.details || '', links: normalizeLinks(task.links), position: Number.isFinite(Number(task.position)) ? Number(task.position) : index, linked: task.sourceId ? task.linked !== false : false, importance: dueImportance(task.due) }; }
-//function normalizeUserTasks(user) { if (!user) return; user.tasks = (user.tasks || []).map(normalizeTask); }
-function normalizeLink(link) { const url = String(typeof link === 'string' ? link : link?.url || ''); let domain = url; try { domain = new URL(url).hostname; } catch (error) {} const fallbackImage = domain && domain !== url ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : ''; return typeof link === 'string' ? { url, title: domain, description: '', image: fallbackImage, domain } : { url, title: link.title || domain, description: link.description || '', image: link.image || fallbackImage, domain: link.domain || domain }; }
-function normalizeLinks(links) { return (Array.isArray(links) ? links : []).filter((link) => link?.url).map(normalizeLink); }
-function dueImportance(due) {
-  if (!due || due === 'No date') return 'Unscheduled';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const dueDate = new Date(`${due}T00:00:00`); const days = Math.round((dueDate - today) / 86400000);
-  if (days < 0) return 'Overdue'; if (days === 0) return 'Today'; if (days <= 3) return 'Soon'; return 'Later';
-}
 function loadUsersFromDatabase(db) {
   const rows = db.prepare('SELECT * FROM users WHERE is_active = 1 ORDER BY username ASC ').all();
   taskEncryptionMigrationNeeded = rows.some((row) => !row.tasks?.startsWith('v1:'));
