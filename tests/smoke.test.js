@@ -14,6 +14,7 @@ const client = ['js/shared-ui.js', 'js/course.js', 'js/todo.js', 'js/live-ui.js'
   .join('\n');
 const sharedUi = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'shared-ui.js'), 'utf8');
 const sidebar = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'sidebar.ejs'), 'utf8');
+const schoolAdminsPage = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'school-admins.ejs'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 const lockUiStyles = fs.readFileSync(path.join(__dirname, '..', 'public', 'lockui.css'), 'utf8');
 const pagesStyles = fs.readFileSync(path.join(__dirname, '..', 'public', 'pages.css'), 'utf8');
@@ -37,7 +38,7 @@ assert.match(lockUiStyles, /\.sidebar-collapsed \.sidebar-foot \{ align-items: c
 assert.match(lockUiStyles, /\.sidebar-collapsed \.user-chip \{ flex: none; justify-content: center; gap: 0; width: 100%;/, 'The collapsed avatar should center independently of its hidden text.');
 assert.match(lockUiStyles, /\.sidebar-collapsed \.account-menu\[open\] \{ z-index: 31; \}/, 'The open account menu should stack above collapsed sidebar content.');
 assert.match(lockUiStyles, /\.sidebar-collapsed \.account-menu-popover \{ right: auto; bottom: 0; left: calc\(100% \+ 10px\); z-index: 32;/, 'The collapsed account menu should open beyond the rail.');
-assert.match(index, /\['about', 'support', 'privacy', 'terms', 'understand', 'beta'\]/, 'Public information pages should render through the shared shell.');
+assert.match(index, /\['about', 'support', 'school-admins', 'privacy', 'terms', 'understand', 'beta'\]/, 'Public information pages should render through the shared shell.');
 assert.match(courseView, /inline-create-form.*hidden/, 'The inline event form should stay hidden until the Create event action is triggered.');
 assert.match(todoView, /data-live-todo-form/, 'The personal todo add form should be wired for browser-side updates.');
 assert.match(todoView, /toggle-task-form/, 'The personal todo should support browser-side add/toggle updates without a full page refresh.');
@@ -123,6 +124,12 @@ assert.match(client, /notification-waterfall-out/, 'Notification dismissal shoul
 assert.match(client, /data-report-queue/, 'Acted-on site admin reports should disappear and update the empty state live.');
 assert.match(client, /notification-item\.unread/, 'Notification reads should update the UI live.');
 assert.match(app, /app\.get\('\/privacy'/, 'The privacy policy should have a public route.');
+assert.match(app, /app\.get\('\/school-admins'.*'school-admins'/, 'The school administrators page should have a public route.');
+assert.match(schoolAdminsPage, /src="\/media\/school-admin-opp\.gif"/, 'The school administrators page should use the provided administrator illustration.');
+assert.match(schoolAdminsPage, /aria-labelledby="school-admin-title"/, 'The school administrators page should have a labelled main heading.');
+assert.match(schoolAdminsPage, /What information LockIn handles[\s\S]*self-reported age[\s\S]*Request IP addresses[\s\S]*Optional connections/, 'The school administrators page should summarize collected account, technical, and integration data.');
+assert.match(fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'public-shell.ejs'), 'utf8'), /href="\/school-admins">School Admins/, 'The public footer and navigation should link to the school administrators page.');
+assert.match(fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'footer.ejs'), 'utf8'), /href="\/school-admins">School Admins/, 'The shared site footer should link to the school administrators page.');
 assert.match(app, /app\.get\('\/terms'/, 'The terms should have a public route.');
 assert.match(app, /app\.get\('\/beta'/, 'The beta page should have a public route.');
 assert.match(fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'dashboard.ejs'), 'utf8'), /data-dashboard-tab|Overview|Groups|Moderate/, 'The dashboard should offer tabbed sections.');
