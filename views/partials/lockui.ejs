@@ -1,5 +1,17 @@
 <%
   const lockuiTimezones = ['America/New_York', 'America/Los_Angeles', 'Europe/London'];
+  const lockuiTextSizes = [
+    { token: '--lui-font-size-micro', size: '9px', usage: 'Notification timestamps' },
+    { token: '--lui-font-size-caption', size: '10px', usage: 'Hints, badges, and supporting details' },
+    { token: '--lui-font-size-label', size: '11px', usage: 'Labels, tabs, and menu actions' },
+    { token: '--lui-font-size-control', size: '12px', usage: 'Buttons, inputs, and body copy' },
+    { token: '--lui-font-size-component-title', size: '13px', usage: 'Component titles' },
+    { token: '--lui-font-size-default', size: '14px', usage: 'Default LockUI text' },
+    { token: '--lui-font-size-card-title', size: '15px', usage: 'Card and panel titles' },
+    { token: '--lui-font-size-section-title', size: '20px', usage: 'Section headings' },
+    { token: '--lui-font-size-gallery-section-title', size: '22px', usage: 'Gallery section headings' },
+    { token: '--lui-font-size-display', size: '32px-48px responsive', usage: 'Gallery page title' }
+  ];
   const includeSnippet = (partial, locals) => '<' + '%' + '- include(\'' + partial + '\', { ' + locals + ' }) ' + '%' + '>';
   const lockuiSnippets = {
     buttons: '<button class="lui-button lui-button-primary" type="button">Create task</button>\n<button class="lui-button lui-button-secondary" type="button">Cancel</button>\n<button class="lui-button lui-button-danger" type="button">Delete</button>\n<button class="lui-icon-button" type="button" aria-label="More actions"><i data-lucide="ellipsis"></i></button>',
@@ -33,6 +45,14 @@
       <h1 id="lockui-title">LockUI</h1>
       <p class="lui-muted">Reusable interface components used across LockIn. Hover or focus a sample to copy its markup or expand the code.</p>
     </header>
+
+    <section class="lui-section" aria-labelledby="type-scale-section">
+      <div class="lui-section-title"><h2 id="type-scale-section">Typography</h2><p>Use these shared font-size tokens for LockUI components. The display size scales from 32px to 48px.</p></div>
+      <div class="lui-table-wrap">
+        <table class="lui-table">
+          <thead><tr><th scope="col">Token</th><th scope="col">Size</th><th scope="col">Typical use</th><th scope="col">Sample</th></tr></thead>
+          <tbody>
+    </section>
 
     <section class="lui-section" aria-labelledby="layout-section">
       <div class="lui-section-title"><h2 id="layout-section">Cards and progress</h2></div>

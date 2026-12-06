@@ -893,19 +893,22 @@ select {
 .course-feed-tools {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 16px;
     margin-bottom: 18px
 }
 
 .course-feed-search {
+    max-width: 50%;
     display: flex;
     align-items: center;
     gap: 7px;
-    flex: 1;
-    min-width: 220px;
-    padding: 8px 10px;
+    flex: 1 1 50%;
+    min-width: 0;
+    padding: 0 10px;
     border: 1px solid var(--line);
-    background: white
+    background: white;
+    border-radius: var(--lui-radius-sm)
 }
 
 .course-feed-search svg {
@@ -922,6 +925,8 @@ select {
 }
 
 .course-feed-tools select {
+    flex: 0 0 auto;
+    width: auto;
     padding: 8px 10px;
     border: 1px solid var(--line);
     color: var(--ink);
@@ -1006,7 +1011,7 @@ select {
 }
 
 .course-feed-folders .feed-list {
-    gap: 0
+    gap: 9px
 }
 
 .course-feed-folders .feed-card {
@@ -1015,7 +1020,7 @@ select {
     border: 1px solid var(--line);
     border-radius: 9px;
     background: white;
-    box-shadow: var(--shadow)
+    /* box-shadow: var(--shadow) */
 }
 
 .course-feed-folders .feed-card:hover {
@@ -1081,8 +1086,15 @@ select {
     font-size: 10px
 }
 
-.feed-card h3 {
+.course-page .feed-card h3 {
+    font-size: var(--lui-font-size-gallery-section-title);
     margin-top: 5px
+}
+.course-page .feed-card p {
+    margin-top: 6px;
+    color: var(--ink-soft);
+    font-size: var(--lui-font-size-default);
+    line-height: 1.55
 }
 
 .feed-date {
