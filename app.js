@@ -417,30 +417,6 @@ function parseCourseDueDates(body, course) {
   }
   return { dueA, dueB, due: dueA || dueB || 'No date' };
 }
-function courseDayForUser(user, course) {
-  return user?.settings?.courseDays?.[course.id] === 'B' ? 'B' : 'A';
-}
-function courseItemDue(item, day) {
-  const hasABDates = Object.hasOwn(item, 'dueA') || Object.hasOwn(item, 'dueB');
-  if (!hasABDates) return item.due || 'No date';
-  return item[`due${day}`] || 'No date';
-}
-function parseCourseDueDates(body, course) {
-  if (!course.abDayEnabled) return { due: String(body.due || '').trim() || 'No date' };
-  let dueA = String(body.dueA || '').trim();
-  let dueB = String(body.dueB || '').trim();
-  for (const due of [dueA, dueB]) {
-    if (due && (!/^\d{4}-\d{2}-\d{2}$/.test(due) || Number.isNaN(new Date(`${due}T00:00:00.000Z`).getTime()) || new Date(`${due}T00:00:00.000Z`).toISOString().slice(0, 10) !== due)) {
-      return { error: 'Enter valid A-day and B-day due dates.' };
-    }
-  }
-  if (!dueA && !dueB) return { error: 'Enter at least one A-day or B-day due date.' };
-  if (body.dueSameForBoth === 'true') {
-    dueA ||= dueB;
-    dueB ||= dueA;
-  }
-  return { dueA, dueB, due: dueA || dueB || 'No date' };
-}
 function fallbackIpLocation() { return { timezone: 'UTC', locale: 'en-US' }; }
 function courseDateLocale(countryCode) { return countryCode === 'US' ? 'en-US' : 'en-GB'; }
 async function ipLocation(ip) {
@@ -523,6 +499,7 @@ function refreshModerationStatus(user) {
   return user?.moderationStatus || 'active';
 }
 function safeReturnTo(value) {
+  if (typeof value === 'string' && /[\u0000-\u001f\u007f]/.test(value)) return '/dashboard';
   // Browsers treat "/\\host" as protocol relative, so a backslash is a redirect escape too.
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/dashboard';
   return value;
