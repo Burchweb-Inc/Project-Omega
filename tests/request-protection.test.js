@@ -1,8 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
 const createRequestProtection = require('../server/request-protection');
 
 async function startServer(options = {}) {
@@ -46,6 +50,7 @@ function rawPost(baseUrl, path, headers, body) {
       response.on('data', (chunk) => chunks.push(chunk));
       response.on('end', () => resolve({
         status: response.statusCode,
+        headers: response.headers,
         body: Buffer.concat(chunks).toString('utf8')
       }));
     });
@@ -118,4 +123,52 @@ test('auth and SSO routes use the stricter rate-limit bucket', async (context) =
   const limited = await post(server.baseUrl, '/login', headers);
   assert.equal(limited.status, 429);
   assert.ok(Number(limited.headers.get('retry-after')) >= 1);
+});
+
+test('the real app parses the SSO consent body before request protection', { timeout: 20_000 }, async (context) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lockin-protection-'));
+  const port = 3400 + Math.floor(Math.random() * 800);
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['app.js'], {
+    cwd: path.join(__dirname, '..'),
+    env: {
+      ...process.env,
+      DATA_DIR: dataDir,
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      NODE_ENV: 'test',
+      PUBLIC_URL: baseUrl
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  context.after(async () => {
+    if (child.exitCode === null) {
+      child.kill('SIGTERM');
+      await once(child, 'exit');
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  let output = '';
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`The app did not start: ${output}`)), 10_000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      output += chunk;
+      if (output.includes('LockIn running')) { clearTimeout(timer); resolve(); }
+    });
+    child.stderr.on('data', (chunk) => { output += chunk; });
+    child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`The app exited with ${code}: ${output}`)); });
+  });
+
+  const consent = await rawPost(baseUrl, '/oauth/authorize', {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    Cookie: 'lockin_sso_request=missing-request',
+    Origin: 'null',
+    'Sec-Fetch-Site': 'same-origin',
+    'Sec-Fetch-Mode': 'navigate'
+  }, 'request_id=missing-request');
+  assert.notEqual(consent.status, 403, consent.body);
+  assert.equal(consent.headers['x-content-type-options'], 'nosniff', 'Security headers should be applied before request protection.');
 });

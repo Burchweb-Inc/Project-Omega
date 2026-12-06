@@ -44,13 +44,6 @@ else if (/^\d+$/.test(trustProxy) && trustProxy !== '0') app.set('trust proxy', 
 else if (trustProxy && !['false', 'off', 'no'].includes(trustProxy)) app.set('trust proxy', trustProxy);
 app.use(pino);
 
-app.use(createRequestProtection({
-  getOrigin: (request) => publicOrigin(request),
-  mutationLimit: process.env.MUTATION_RATE_LIMIT,
-  authLimit: process.env.AUTH_RATE_LIMIT,
-  windowMs: process.env.MUTATION_RATE_WINDOW_MS
-}));
-
 const taskSyncConfig = taskSyncConfiguration(config);
 const TODO_TASK_PAGE_SIZE = 10;
 const port = require('./server/port')(process.argv[2], process.env.PORT);
@@ -109,6 +102,14 @@ require('./server/configure-web')(app, {
   rootDir: __dirname,
   serviceWorkerVersion
 });
+
+// Mount after configure-web so the body parser and security headers are in place.
+app.use(createRequestProtection({
+  getOrigin: (request) => publicOrigin(request),
+  mutationLimit: process.env.MUTATION_RATE_LIMIT,
+  authLimit: process.env.AUTH_RATE_LIMIT,
+  windowMs: process.env.MUTATION_RATE_WINDOW_MS
+}));
 
 const ADMIN_USERNAME = 'admin';
 const LOGIN_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
