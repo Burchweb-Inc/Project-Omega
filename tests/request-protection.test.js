@@ -169,6 +169,12 @@ test('the real app parses the SSO consent body before request protection', { tim
     'Sec-Fetch-Site': 'same-origin',
     'Sec-Fetch-Mode': 'navigate'
   }, 'request_id=missing-request');
-  assert.notEqual(consent.status, 403, consent.body);
+  assert.equal(consent.status, 302, consent.body);
+  assert.equal(consent.headers.location, '/login?next=%2Foauth%2Fauthorize');
   assert.equal(consent.headers['x-content-type-options'], 'nosniff', 'Security headers should be applied before request protection.');
+
+  const blocked = await post(baseUrl, '/signup', { Cookie: 'session=test', Origin: 'https://evil.test' });
+  assert.equal(blocked.status, 403);
+  assert.equal(blocked.headers.get('x-content-type-options'), 'nosniff', 'Rejected mutations should still carry security headers.');
+  assert.match(await blocked.text(), /must come from LockIn/);
 });
