@@ -8,7 +8,7 @@ const initialize = (db) => {
   `);
 };
 
-const migrationFiles = ['001-org-direct-properties'];
+const migrationFiles = ['001-org-direct-properties', '002-backfill-implicit-site-admin'];
 
 function applyPending(db) {
   initialize(db);

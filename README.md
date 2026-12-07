@@ -32,6 +32,8 @@ Clients authorize against `/oauth/authorize`, exchange codes at `/oauth/token`, 
 
 Only site admins can manage SSO integrations. Automatic promotion of the username `admin` is disabled outside `NODE_ENV=development`; use the first-admin bootstrap below for a new production database.
 
+Existing databases from releases that treated the username `admin` as an implicit site admin are repaired by `npm run migrate` (the Docker image runs this before the app starts). When no active explicit site admin exists, the active account named `admin` is marked as a site admin; a database that already has one is left alone. Back up the database before upgrading, as with any migration.
+
 For a brand-new production database, set `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD` (at least 12 characters), and optionally `BOOTSTRAP_ADMIN_NAME` for the first boot. The app creates a site admin only when the users table is completely empty. Remove `BOOTSTRAP_ADMIN_PASSWORD` after the account exists. If the database already has users but no admin, promote an existing account directly in the database.
 
 ## Themes and artist access
