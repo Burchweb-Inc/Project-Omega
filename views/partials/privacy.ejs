@@ -1,15 +1,129 @@
-<article class="legal-document"><div class="legal-heading"><p class="eyebrow">LEGAL NOTICE</p><h1>Privacy Policy</h1><p class="lead">How LockIn handles information when you use the service.</p><p class="legal-meta">Effective date: September 20, 2026</p></div>
-<div class="legal-callout"><i data-lucide="info"></i><p>This policy describes the current LockIn implementation. LockIn does not currently use Google Analytics and does not currently collect email addresses. If either is introduced, this policy will be updated before or when that change takes effect.</p></div>
-<section><h2>1. Who this policy covers</h2><p>This Privacy Policy applies to LockIn, a not-for-profit student workspace project, and to people who visit or use its website and application. LockIn is not currently identifying a separate legal entity, mailing address, or privacy contact in this application. Obtain local legal review before launch or public operation.</p></section>
-<section><h2>2. Information you provide</h2><p>When you create an account, LockIn stores your name, username, age, and a password hash. It does not store your plain-text password. You may also provide course names and codes, tasks, due dates, group names and descriptions, comments, resources and URLs, reports, votes, notifications, moderation messages, and other content you submit.</p></section>
-<section><h2>3. Information created by use</h2><p>LockIn creates session records in server memory when you sign in. It uses a strict, HttpOnly, SameSite session cookie to recognize your signed-in browser. Login failures are tracked temporarily by request IP to limit repeated attempts. The server also creates timestamps, membership roles, report records, moderation records, and activity needed to operate shared groups.</p></section>
-<section><h2>4. How we use information</h2><ul><li>To create and authenticate accounts.</li><li>To save personal todos, courses, groups, comments, resources, and notifications.</li><li>To show shared content to authorized members and deliver live updates to authorized rooms.</li><li>To prevent abuse, investigate reports, enforce group rules, and operate content moderation.</li><li>To maintain, secure, debug, and improve the service.</li></ul></section>
-<section><h2>5. Moderation and outside processors</h2><p>LockIn uses local scanners and moderation lists. When configured by the operator, content may also be sent to OpenRouter and the configured content-safety model for structured review. Removed text may be placed in a local moderation queue for later review. Submitted URLs may be compared with a known unsafe-URL corpus; the application does not currently use advertising trackers.</p><p>Review the applicable third-party provider policies before enabling those integrations. LockIn should not be used for highly sensitive personal information.</p></section>
-<section><h2>6. Storage and security</h2><p>Current deployments store data in a local SQLite database. The data directory and database are assigned restrictive file permissions. Personal todo data is encrypted with AES-256-GCM at rest. Passwords are hashed with scrypt. These measures reduce risk but cannot guarantee security. Operators must use HTTPS, protect the data volume and encryption key, limit server access, and maintain backups responsibly.</p></section>
-<section><h2>7. Sharing</h2><p>LockIn shares content with the members and moderators who are allowed to access the relevant organization or group. We do not sell personal information or place ads in the current implementation. Information may also be disclosed to service providers used for enabled moderation or when required by law, to protect users, or to investigate misuse.</p></section>
-<section><h2>8. Retention, deletion, and your choices</h2><p>The current application does not yet provide a self-service export, deletion, or email-based recovery flow. Data may remain in the local database, backups, moderation records, or account history until an authorized operator removes it. Ask the operator through the available in-app support or moderation channel for access, correction, or deletion requests. Requests may be limited by law, safety needs, or records needed to enforce these rules.</p></section>
-<section><h2>9. Children and age limits</h2><p>Accounts are currently limited to people aged 13 or older. This age check alone does not establish compliance with COPPA, GDPR-K, or other child-privacy laws. LockIn should not knowingly collect information from children where the law requires parental consent or a different service design.</p></section>
-<section><h2>10. Future analytics and email</h2><p>Google Analytics is planned as a possible future feature, but is not active today. Email collection and email notifications are also planned possibilities, but are not active today. Before enabling either, LockIn will document what is collected, why it is collected, how long it is kept, which providers receive it, and any choices or consent required by law.</p></section>
-<section><h2>11. Changes</h2><p>LockIn may update this policy as the service changes. The effective date above will change with material updates. Continued use after an update means the updated policy applies to future use, subject to applicable law.</p></section>
-<section><h2>12. Severability</h2><p>If any part of this policy is found invalid or unenforceable, that part will be limited or removed to the minimum extent necessary, and the remaining parts will continue to apply.</p></section>
+<article class="legal-document">
+  <div class="legal-heading">
+    <h1>Privacy Policy</h1>
+    <p class="lead">How LockIn handles information when you use the service.</p>
+    <p class="legal-meta">Effective date: December 6, 2026</p>
+  </div>
+  <div class="legal-callout"><i data-lucide="info"></i>
+    <p>This Privacy Policy describes the privacy practices of LockIn, a not-for-profit student workspace and collaborative planner project. Please read it carefully before using the service.</p>
+  </div>
+
+  <section>
+    <h2>1. Who this policy covers</h2>
+    <p>This Privacy Policy applies to LockIn, a not-for-profit student workspace and collaborative planner project, and to people who visit, create accounts for, or use its website and application. In this policy, “LockIn,” “we,” “us,” and “our” refer to the project and the people currently hosting or maintaining this website. There is no separate registered entity; until one is established, responsibility for the website and its data is held by that host or maintainer.</p>
+    <p>The <a href="/support">Support page</a> and in-app reporting or moderation channels are the available general project channels. They do not currently provide a dedicated privacy-request process. LockIn does not currently have a registered entity or a dedicated privacy email address, and users should not send sensitive information through these general channels.</p>
+  </section>
+
+  <section>
+    <h2>2. Information you provide</h2>
+    <p>We collect information when you choose to give it to us, including:</p>
+    <ul>
+      <li><strong>Account information:</strong> display name, username, age, password, and password-change information. Age is self-reported by the user and is used only to enforce the minimum-age requirement and distinguish account eligibility. It is not presented as a verified identity check. We store a salted password hash, not the plain-text password.</li>
+      <li><strong>Workspace content:</strong> personal tasks and due dates, task details and links, courses, course items and verification activity, organization and group names and descriptions, memberships, breakout groups, comments, resources, votes, reactions, boards, and other content you enter. Deleted content is removed from the active interface, but copies may remain in backups, moderation records, or other records until the host or maintainer’s applicable retention or deletion process removes them.</li>
+      <li><strong>Safety and support information:</strong> report reasons and details, moderation warnings, suspensions or bans, appeal text, beta feedback, and announcements you submit or receive.</li>
+      <li><strong>Optional settings:</strong> time zone, date format, notification preferences, theme choices, sidebar preferences, focus-mode selections, and draft theme artwork or CSS.</li>
+      <li><strong>Optional third-party connections:</strong> when you enable them, Google Tasks OAuth credentials or Apple Reminders CalDAV usernames and app-specific passwords.</li>
+      <li><strong>Optional identity connection:</strong> if SnarkyType login is configured and you use it, the external account ID, username, and display name needed to identify or link the account.</li>
+    </ul>
+    <p>LockIn does not currently collect email addresses from sign-up or account settings.</p>
+  </section>
+
+  <section>
+    <h2>3. Information created by use</h2>
+    <p>We create records needed to operate, secure, and maintain the service. These may include account and content IDs, membership and moderator roles, timestamps, notification records, live-session and presence status, report and moderation history, task-sync markers, and draft or review theme status.</p>
+    <p>We may process request IP addresses and network information for rate limiting, session routing, abuse prevention, and troubleshooting. Failed login attempts are counted temporarily by IP address. The server may also request a best-effort time zone and country code from ipapi.co based on the request IP to format dates and course schedules. These location results are cached only in server memory. Pino HTTP request logging records request metadata and status information and includes the client IP address for server requests.</p>
+  </section>
+
+  <section>
+    <h2>4. Cookies, browser storage, and live connections</h2>
+    <p>LockIn uses a server-memory session identified by an HttpOnly, SameSite session cookie. In production HTTPS deployments, that cookie is also marked Secure. Signing out, deleting an account, or restarting the server ends applicable in-memory sessions.</p>
+    <p>Temporary cookies may support SnarkyType sign-up or account linking and authenticated theme-preview sessions. We also use browser local storage and session storage for preferences and in-progress interface state, such as tutorial completion, sidebar layout, notice dismissal, focus-background selection, course feed state, theme draft snapshots, and whether the browser has signed in before.</p>
+    <p>Our service worker and Cache Storage keep selected pages, images, and offline media available for faster or offline use. LockIn uses Socket.IO for live updates, notifications, comments, course activity, presence, and breakout collaboration. Presence and short-lived live state are held in server memory.</p>
+    <p>We do not currently use Google Analytics or advertising trackers. Browser storage and cookies can be cleared through browser or LockIn cache controls, subject to browser behavior.</p>
+  </section>
+
+  <section>
+    <h2>5. How we use information</h2>
+    <ul>
+      <li>To create and authenticate accounts.</li>
+      <li>To save personal and shared tasks, courses, organizations, groups, comments, resources, themes, and notifications.</li>
+      <li>To show authorized content to members and deliver live updates to authorized rooms.</li>
+      <li>To format dates and times and remember user preferences.</li>
+      <li>To prevent abuse, limit repeated login attempts, investigate reports, enforce rules, and operate moderation tools.</li>
+      <li>To operate optional Google Tasks and Apple Reminders synchronization.</li>
+      <li>To fetch submitted URLs for page-preview metadata and send enabled moderation requests to an external safety provider.</li>
+      <li>To maintain, secure, troubleshoot, and improve the service.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>6. Moderation and external content review</h2>
+    <p>LockIn uses local scanners, bad-word lists, utility moderation checks, URL checks, and administrator or moderator review. OpenRouter moderation AI is not currently enabled in the current deployment configuration. Text and URLs would be sent to OpenRouter and the configured content-safety model only if an API key and that integration are enabled in the future. OpenRouter and the selected model provider would apply their own processing, retention, and training practices to received requests; those practices are governed by provider policy and are not controlled by LockIn. Moderators may remove content or preserve removed text in local moderation queue files for later review. Queue entries could be sent to OpenRouter on a scheduled or manual review basis and would remain local until a maintainer reviews or removes them. Copies sent to OpenRouter would be retained according to OpenRouter and the model provider’s policies, not LockIn’s local queue schedule. Appeals may also be sent for automated review.</p>
+    <p>Signed-in users may submit URLs in tasks or details. The server may fetch those URLs to obtain page title, description, domain, and preview image metadata. The destination may receive a server request and standard network metadata.</p>
+  </section>
+
+  <section>
+    <h2>7. Third-party services</h2>
+    <p>Depending on a deployment’s configuration and the feature used, information may be disclosed or transmitted to these categories of providers:</p>
+    <ul>
+      <li><strong>SnarkyType:</strong> for optional external login, account linking, and identity verification. We receive the external account ID, username, and display name and store those details in account settings. Review the <a href="https://snarkytype.net/privacy" target="_blank" rel="noopener noreferrer">SnarkyType Privacy Policy</a>.</li>
+      <li><strong>Google:</strong> when you connect Google Tasks, OAuth authorization credentials and task titles, notes, status, and due dates are exchanged through Google APIs. Review <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google’s Privacy Policy</a> and <a href="https://support.google.com/tasks/answer/10431521?hl=en" target="_blank" rel="noopener noreferrer">Google Tasks privacy information</a>.</li>
+      <li><strong>Apple iCloud CalDAV:</strong> when you connect Apple Reminders, an Apple app-specific password and task data are exchanged with Apple’s CalDAV service. Review <a href="https://www.apple.com/legal/privacy/en-ww/" target="_blank" rel="noopener noreferrer">Apple’s Customer Privacy Policy</a>.</li>
+      <li><strong>OpenRouter:</strong> when moderation AI is enabled, relevant submitted text or URL context may be sent for classification and review. Review the <a href="https://openrouter.ai/privacy" target="_blank" rel="noopener noreferrer">OpenRouter Privacy Policy</a> and <a href="https://openrouter.ai/docs/guides/privacy/data-collection" target="_blank" rel="noopener noreferrer">OpenRouter data collection information</a>.</li>
+      <li><strong>ipapi.co:</strong> the server sends the request IP to obtain approximate time zone and country information. Review the <a href="https://ipapi.co/privacy/" target="_blank" rel="noopener noreferrer">ipapi.co Privacy Policy</a>.</li>
+      <li><strong>Content and design providers:</strong> Google Fonts, Google favicon services, Lucide icons, jsDelivr/Lenis assets, the GitHub-hosted unsafe-URL data source, and the destinations of user-submitted links may receive technical requests or IP metadata when those resources are loaded. Review <a href="https://fonts.googleblog.com/2022/11/your-privacy-and-google-fonts.html" target="_blank" rel="noopener noreferrer">Google Fonts privacy information</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google’s Privacy Policy</a>, <a href="https://www.jsdelivr.com/terms/privacy-policy" target="_blank" rel="noopener noreferrer">jsDelivr’s Privacy Policy</a>, <a href="https://lucide.dev/privacy" target="_blank" rel="noopener noreferrer">Lucide’s Privacy Statement</a>, and <a href="https://docs.github.com/privacy-policy" target="_blank" rel="noopener noreferrer">GitHub’s Privacy Statement</a>.</li>
+    </ul>
+    <p>Your use of a third-party account or service is also governed by that provider’s terms and privacy policy. LockIn does not control those providers.</p>
+  </section>
+
+  <section>
+    <h2>8. Who can see information</h2>
+    <p>Content is shared according to organization, course, and group membership or sharing permissions. Public, share-link, member, editor, moderator, and administrator roles determine which information and actions are available. Group members may see shared comments, tasks, resources, and activity permitted in that group. Organization administrators and moderators may have access to reports, member records, and moderation controls. Site administrators may manage accounts, feedback, announcements, themes, groups, and cache controls.</p>
+    <p>Share links and public groups are not private secrets. Anyone admitted under the applicable link or public visibility setting may be able to access content. We do not sell personal information or show ads in the current implementation.</p>
+  </section>
+
+  <section>
+    <h2>9. Storage, encryption, and security</h2>
+    <p>The website stores application data in a local SQLite database, with server data and backups controlled by the people currently hosting or maintaining it. Personal task data and connected Google or Apple integration credentials are encrypted at rest with AES-256-GCM using the configured encryption key. Passwords are protected with salted scrypt hashes. The database directory and key file are assigned restrictive local file permissions where supported.</p>
+    <p>These measures reduce risk but do not guarantee security. The host or maintainer is responsible for HTTPS, secrets, access controls, database and backup protection, software updates, retention, and incident response. Do not submit highly sensitive information such as passwords for unrelated services, financial information, identity documents, or medical records. Google and Apple credentials should be entered only in the separate fields provided for those integrations.</p>
+  </section>
+
+  <section>
+    <h2>10. Retention</h2>
+    <p>We retain information for as long as needed to operate the account and workspace, preserve security and moderation evidence, comply with law, resolve disputes, and enforce rules. Sessions, login-attempt counters, IP-location cache entries, OAuth state values, presence records, and live buffers are mainly in memory and expire, are cleared, or disappear when the server restarts.</p>
+    <p>Age is retained with the active account record and remains in the inactive database record if the current account-deletion flow is used. The current application does not define a separate deletion period for age and does not physically erase this field during account deletion. Age retained in that inactive record is subject to the same database backup and host or maintainer retention process described below.</p>
+    <p>User, organization, course, group, feedback, announcement, theme, moderation, and review records may remain in the database until removed or expired by the host or maintainer. Pino HTTP logs and deployment backups follow the logging and backup configuration of the host or maintainer; LockIn does not publish a fixed application-wide log or backup retention period. Moderation queue entries remain local until they are reviewed and processed or explicitly removed by the host or maintainer.</p>
+  </section>
+
+  <section>
+    <h2>11. Access, correction, export, and deletion</h2>
+    <p>The account settings page allows signed-in users to change their name, username, time zone, date format, notification settings, and password. Age cannot currently be changed through the settings page or by another in-app privacy control. The settings page also provides account deletion. Deletion requires typing DELETE and entering the account password.</p>
+    <p>Account deletion is not guaranteed erasure. When you delete an account, LockIn signs you out, closes the account, removes you from active group memberships and invitations, and stops showing the account as active. The database keeps an inactive record rather than immediately and permanently deleting every account record. Shared organization content, moderation records, feedback, backups, and connected third-party accounts may retain some information. The account-deletion flow does not remove locally stored integration settings or revoke Google Tasks or Apple Reminders authorization at the provider. Revoke integrations directly with Google or Apple and request provider-side deletion if needed. A complete deletion may require additional action by the host or maintainer or by a provider.</p>
+    <p>A self-service export is not currently provided. No dedicated privacy-request contact or process is published by LockIn. If the host or maintainer provides a separate contact method, users may use it to request access, correction, export, or deletion. Requests may be limited by legal duties, safety, security, active records, or the need to prevent fraud or repeat abuse.</p>
+  </section>
+
+  <section>
+    <h2>12. Children and student privacy</h2>
+    <p>LockIn currently rejects account registration below age 13 in the signup validation. Users aged 13 through 17 may be subject to additional rights, school agreements, parental or guardian notice, consent, or authorization depending on the jurisdiction and how the service is used. This minimum-age check does not verify identity or age, and it does not itself establish compliance with COPPA, the GDPR, school consent rules, or other child and student privacy laws. Under the GDPR, the minimum age for digital consent can vary by country from 13 to 16, so school or parental authorization may be required even when LockIn permits an account. If the host or maintainer learns that an existing account misreported age or belongs to a child who requires a different process, access will be restricted or removed and further collection will stop unless the applicable consent or school authorization is established. Schools and maintainers may need additional notice, consent, contracts, or data-protection safeguards.</p>
+  </section>
+
+  <section>
+    <h2>13. International and regional rights</h2>
+    <p>If applicable law gives you rights to access, correct, delete, restrict, object to, or export information, or rights to withdraw consent or lodge a complaint, those rights remain subject to applicable law and may require verification of identity and authority through a secure process designated by the host or maintainer. No such privacy-request or identity-verification process is currently published. A registered entity or privacy controller has not yet been designated. When LockIn establishes one, applicable contact and complaint information will be published in this policy or on the website.</p>
+  </section>
+
+  <section>
+    <h2>14. Changes to integrations or this policy</h2>
+    <p>If Google Analytics, email collection or delivery, a new processor, or another meaningful data practice is introduced, we will update this policy before or when the change takes effect. LockIn may update this policy as features or the website host changes. We will change the effective date for material updates and post the revised policy on this page. Because LockIn does not collect email addresses and no in-app policy-notice system is currently documented, users should review this page periodically; we will provide additional notice when required by law. Continued use after an update is subject to applicable law and mandatory notice or consent requirements.</p>
+  </section>
+
+  <section>
+    <h2>15. Disclosures required by law or safety</h2>
+    <p>We may disclose or preserve information when reasonably necessary to comply with law or legal process, protect users or the host or maintainer, investigate misuse or security threats, enforce the <a href="/terms">Terms of Service</a> or this Privacy Policy, preserve evidence, or respond to an urgent risk of harm. Third-party providers process information according to their contracts and current privacy policies, subject to applicable law.</p>
+  </section>
+
+  <section>
+    <h2>16. Severability</h2>
+    <p>If any part of this policy is held invalid or unenforceable, that part will be limited or removed to the minimum extent necessary, and the remaining parts will continue to apply.</p>
+  </section>
 </article>

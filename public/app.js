@@ -79,9 +79,22 @@ function bindLockInStudyNudge() {
   window.setTimeout(dismiss, 8000);
 }
 
+function bindNewDomainNotice() {
+  const dialog = document.querySelector('[data-new-domain-popup]');
+  if (!dialog || dialog.open) return;
+
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('ref')) return;
+
+  url.searchParams.delete('ref');
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  dialog.showModal();
+}
+
 function bindInteractions() {
   bindCreateGroupForm();
   bindLockInStudyNudge();
+  bindNewDomainNotice();
   bindLockUiComponentDecoration();
   bindTransientBanners();
   bindCopyButtons();

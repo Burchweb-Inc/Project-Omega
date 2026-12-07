@@ -762,6 +762,7 @@ app.get('/auth/snarkytype/callback', async (request, response) => {
 
 app.get('/about', (request, response) => renderPublicPage(request, response, 'about', { creators }));
 app.get('/support', (request, response) => renderPublicPage(request, response, 'support'));
+app.get('/school-admins', (request, response) => renderPublicPage(request, response, 'school-admins'));
 app.get('/privacy', (request, response) => renderPublicPage(request, response, 'privacy'));
 app.get('/terms', (request, response) => renderPublicPage(request, response, 'terms'));
 app.get('/understand', (request, response) => renderPublicPage(request, response, 'understand'));

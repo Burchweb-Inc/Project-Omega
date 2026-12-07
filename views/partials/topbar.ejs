@@ -64,3 +64,18 @@
         !notification.read)) { %><div class="conduct-banner" role="alert" data-theme-shared="conduct-banner"><i data-lucide="triangle-alert"></i><span>You
                 have a conduct warning. Open Notifications to review it.</span></div>
         <% } %>
+
+<dialog class="lui-dialog" data-new-domain-popup aria-labelledby="new-domain-popup-title">
+    <form method="dialog">
+        <header>
+            <h2 id="new-domain-popup-title">Welcome to the new LockIn!</h2>
+            <button class="lui-icon-button" type="submit" aria-label="Close dialog"><i data-lucide="x" aria-hidden="true"></i></button>
+        </header>
+        <p>We've moved to a new domain. Please update your bookmarks and links.</p>
+        <p>We've saved many of your settings and data, but some of the URL-based settings may need to be re-updated.</p>
+        <p>Some organizations may automatically block this domain, so if you're seeing this message, then you're all set! If you cannot access this page on a school device or network, appeal to your admin; they'll most likely approve LockIn.</p>
+        <p>If you encounter any issues, please contact support.</p>
+        <strong>Thanks for being part of the LockIn journey!</strong>
+        <button class="lui-button lui-button-primary" type="submit">Got it</button>
+    </form>
+</dialog>
