@@ -125,7 +125,7 @@ assert.match(client, /data-report-queue/, 'Acted-on site admin reports should di
 assert.match(client, /notification-item\.unread/, 'Notification reads should update the UI live.');
 assert.match(app, /app\.get\('\/privacy'/, 'The privacy policy should have a public route.');
 assert.match(app, /app\.get\('\/school-admins'.*'school-admins'/, 'The school administrators page should have a public route.');
-assert.match(schoolAdminsPage, /src="\/media\/school-admin-opp\.gif"/, 'The school administrators page should use the provided administrator illustration.');
+assert.match(schoolAdminsPage, /src="\/media\/school-admin-opp\.svg"/, 'The school administrators page should use the provided administrator illustration.');
 assert.match(schoolAdminsPage, /aria-labelledby="school-admin-title"/, 'The school administrators page should have a labelled main heading.');
 assert.match(schoolAdminsPage, /What information LockIn handles[\s\S]*self-reported age[\s\S]*Request IP addresses[\s\S]*Optional connections/, 'The school administrators page should summarize collected account, technical, and integration data.');
 assert.match(fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'public-shell.ejs'), 'utf8'), /href="\/school-admins">School Admins/, 'The public footer and navigation should link to the school administrators page.');
