@@ -470,6 +470,60 @@ function connectLiveDashboard() {
   });
 }
 
+function createDashboardHeadlineCopy(message, className = '') {
+  const copy = document.createElement('span');
+  copy.className = `dashboard-headline-copy ${className}`.trim();
+  copy.setAttribute('aria-hidden', 'true');
+
+  let letterIndex = 0;
+  const words = message.split(' ');
+  words.forEach((word, wordIndex) => {
+    const wordCopy = document.createElement('span');
+    wordCopy.className = 'dashboard-headline-word';
+    Array.from(word).forEach((character) => {
+      const letter = document.createElement('span');
+      letter.className = 'dashboard-headline-letter';
+      letter.style.setProperty('--letter-delay', `${letterIndex * 18}ms`);
+      letter.textContent = character;
+      wordCopy.append(letter);
+      letterIndex += 1;
+    });
+    copy.append(wordCopy);
+    if (wordIndex < words.length - 1) copy.append(document.createTextNode(' '));
+  });
+
+  return copy;
+}
+
+function bindDashboardHeadline(dashboard) {
+  const heading = dashboard.querySelector('[data-dashboard-headline]');
+  if (!heading) return;
+
+  const messages = JSON.parse(dashboard.dataset.dashboardHeadlines);
+  let currentIndex = Number(dashboard.dataset.dashboardHeadlineIndex);
+  heading.setAttribute('aria-label', messages[currentIndex]);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  let currentCopy = createDashboardHeadlineCopy(messages[currentIndex]);
+  heading.replaceChildren(currentCopy);
+
+  liveState.dashboardHeroTimer = window.setInterval(() => {
+    const nextIndex = (currentIndex + 1 + Math.floor(Math.random() * (messages.length - 1))) % messages.length;
+    const nextMessage = messages[nextIndex];
+    const nextCopy = createDashboardHeadlineCopy(nextMessage, 'is-entering');
+    currentCopy.classList.add('is-leaving');
+    heading.append(nextCopy);
+    heading.setAttribute('aria-label', nextMessage);
+
+    liveState.dashboardHeroFadeTimer = window.setTimeout(() => {
+      currentCopy.remove();
+      currentCopy = nextCopy;
+      currentCopy.classList.remove('is-entering');
+    }, 2400);
+    currentIndex = nextIndex;
+  }, 10_000);
+}
+
 function bindDashboardInteractions() {
   window.clearInterval(liveState.dashboardHeroTimer);
   window.clearTimeout(liveState.dashboardHeroFadeTimer);
@@ -478,6 +532,7 @@ function bindDashboardInteractions() {
 
   const timeElement = dashboard.querySelector('.page-heading .time');
   if (timeElement) timeElement.textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase();
+  bindDashboardHeadline(dashboard);
 
   const groupSearch = dashboard.querySelector('[data-dashboard-group-search]');
   groupSearch?.addEventListener('input', () => {

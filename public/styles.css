@@ -748,6 +748,53 @@ select {
     line-height: 1.55
 }
 
+.dashboard-page .hero-heading .hero[data-dashboard-headline] {
+    display: grid;
+    min-height: 2.4em
+}
+
+.dashboard-headline-copy {
+    grid-area: 1 / 1;
+    align-self: start;
+    white-space: normal
+}
+
+.dashboard-headline-copy.is-entering .dashboard-headline-letter {
+    animation: dashboard-headline-letter-in 1.25s cubic-bezier(.16, 1, .3, 1) var(--letter-delay) both
+}
+
+.dashboard-headline-copy.is-leaving {
+    animation: dashboard-headline-copy-out .65s ease-out both
+}
+
+.dashboard-headline-letter {
+    display: inline-block
+}
+
+.dashboard-headline-word {
+    display: inline-block;
+    white-space: nowrap
+}
+
+@keyframes dashboard-headline-letter-in {
+    from {
+        opacity: 0;
+        transform: translate3d(0, .22em, 0)
+    }
+
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0)
+    }
+}
+
+@keyframes dashboard-headline-copy-out {
+    to {
+        opacity: 0;
+        transform: translate3d(0, -.12em, 0)
+    }
+}
+
 .eyebrow {
     margin-bottom: 9px;
     color: var(--blue);
@@ -3267,6 +3314,355 @@ body.school-admins .public-content {
 .settings-section.danger-zone { border-color: #efc8bc }
 .settings-section.danger-zone h2 { color: #a34c40 }
 .breakout-groups-page > .page-heading { position: relative; z-index: 60 }
+
+.breakout-page .breakout-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(300px, .85fr);
+    gap: 20px
+}
+
+.breakout-page .breakout-discussion,
+.breakout-page .breakout-board,
+.breakout-page .breakout-tools-trigger,
+.breakout-page .breakout-tools-panel {
+    border-radius: 14px
+}
+
+.breakout-page .breakout-discussion {
+    height: min(720px, calc(100dvh - 190px));
+    min-height: 440px;
+    padding: 22px
+}
+
+.breakout-page .breakout-panel-heading {
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line)
+}
+
+.breakout-page .breakout-panel-title h2 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 22px
+}
+
+.breakout-page .breakout-panel-title h2 svg {
+    width: 20px;
+    height: 20px;
+    color: var(--coral)
+}
+
+.breakout-page .breakout-panel-title p {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45
+}
+
+.breakout-page .breakout-discussion .panel-heading > span {
+    flex: none;
+    white-space: nowrap
+}
+
+.breakout-page .breakout-discussion .comment-list {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    padding: 18px 8px 20px 0
+}
+
+.breakout-page .comment-thread {
+    padding: 12px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 11px
+}
+
+.breakout-page .comment-thread + .comment-thread {
+    margin-top: 0
+}
+
+.breakout-page .breakout-comments .comment-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: flex-start;
+    gap: 3px 10px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0
+}
+
+.breakout-page .comment-body {
+    grid-column: 1;
+    min-width: 0
+}
+
+.breakout-page .comment-menu {
+    grid-column: 2;
+    grid-row: 1 / span 2
+}
+
+.breakout-page .comment-text strong {
+    display: block;
+    margin: 0 0 5px;
+    font-size: 12px
+}
+
+.breakout-page .comment-text span {
+    color: var(--ink-soft);
+    line-height: 1.55
+}
+
+.breakout-page .comment-replies {
+    gap: 9px;
+    margin: 12px 0 0 18px;
+    padding-left: 12px
+}
+
+.breakout-page .reply-trigger {
+    grid-column: 1;
+    justify-self: start;
+    min-height: 30px;
+    margin-top: 2px;
+    padding: 5px 7px;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: var(--blue);
+    cursor: pointer
+}
+
+.breakout-page .reply-trigger:hover {
+    background: #eef5f7
+}
+
+.breakout-page .reply-trigger:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px
+}
+
+.breakout-page .breakout-composer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 0;
+    padding-top: 15px;
+    border-top: 1px solid var(--line)
+}
+
+.breakout-page .breakout-reply-context {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-width: 0;
+    padding: 9px 11px;
+    background: var(--bg);
+    /* border-left: 3px solid var(--coral); */
+    border: 2px solid var(--coral);
+    border-radius: 7px
+}
+
+.breakout-page .breakout-reply-context[hidden] {
+    display: none
+}
+
+.breakout-page .breakout-reply-context-copy {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 10px
+}
+
+.breakout-page .breakout-reply-context-heading {
+    color: var(--ink-soft);
+    font-size: 11px
+}
+
+.breakout-page .breakout-reply-context-heading strong {
+    display: inline;
+    margin: 0;
+    color: var(--ink);
+    font-size: inherit
+}
+
+.breakout-page .breakout-reply-context-message {
+    overflow: hidden;
+    color: var(--ink-soft);
+    text-overflow: ellipsis;
+    white-space: nowrap
+}
+
+.breakout-page .breakout-reply-context > .lui-icon-button {
+    flex: none;
+    width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 7px
+}
+
+.breakout-page .breakout-reply-context > .lui-icon-button svg {
+    width: 15px;
+    height: 15px
+}
+
+.breakout-page .breakout-composer input:not([type="hidden"]) {
+    flex: 1;
+    min-width: 0;
+    min-height: 46px;
+    padding: 11px 13px;
+    border-radius: 9px
+}
+
+.breakout-page .breakout-composer .lui-button {
+    min-height: 46px;
+    padding-right: 17px;
+    padding-left: 17px
+}
+
+.breakout-page .breakout-board {
+    padding: 21px
+}
+
+.breakout-page .breakout-board .panel-heading {
+    margin-bottom: 17px
+}
+
+.breakout-page .task-add-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 9px;
+    margin-bottom: 16px
+}
+
+.breakout-page .task-add-form input {
+    min-width: 0;
+    min-height: 44px;
+    border-radius: 9px
+}
+
+.breakout-page .task-add-form .lui-button {
+    min-height: 44px
+}
+
+.breakout-page .breakout-task {
+    align-items: center;
+    min-height: 68px;
+    gap: 12px;
+    padding: 13px;
+    border-radius: 11px;
+    transition: border-color .2s, transform .2s
+}
+
+.breakout-page .breakout-task:hover {
+    transform: translateY(-1px);
+    border-color: var(--blue)
+}
+
+.breakout-page .breakout-task > span:first-of-type,
+.breakout-page .breakout-task-copy {
+    min-width: 0;
+    flex: 1
+}
+
+.breakout-page .breakout-task strong {
+    display: block;
+    line-height: 1.4;
+    overflow-wrap: anywhere
+}
+
+.breakout-page .breakout-task small {
+    display: block;
+    margin-top: 5px;
+    line-height: 1.4
+}
+
+.breakout-page .task-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-left: 4px
+}
+
+.breakout-page .task-actions form {
+    display: flex;
+    margin: 0
+}
+
+.breakout-page .breakout-tools-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 72px;
+    padding: 19px 21px;
+    cursor: pointer;
+    transition: border-color .2s
+}
+
+.breakout-page .breakout-tools-trigger:hover,
+.breakout-page .breakout-tools-trigger:focus-visible {
+    border-color: var(--blue)
+}
+
+.breakout-page .breakout-tools-trigger > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 600
+}
+
+.breakout-page .breakout-tools-trigger > svg:last-child {
+    transition: transform .2s ease
+}
+
+.breakout-page .breakout-tools-modal[open] > .breakout-tools-trigger > svg:last-child {
+    transform: rotate(180deg)
+}
+
+.breakout-page .breakout-tools-panel {
+    margin-top: 10px;
+    padding: 20px
+}
+
+@media (max-width: 900px) {
+    .breakout-page .breakout-grid {
+        grid-template-columns: minmax(0, 1fr)
+    }
+}
+
+@media (max-width: 700px) {
+    .breakout-page .breakout-discussion {
+        height: min(680px, calc(100dvh - 170px));
+        min-height: 380px;
+        padding: 16px
+    }
+
+    .breakout-page .breakout-board {
+        padding: 17px
+    }
+
+    .breakout-page .breakout-panel-heading {
+        align-items: flex-start
+    }
+
+    .breakout-page .task-add-form {
+        grid-template-columns: minmax(0, 1fr)
+    }
+
+    .breakout-page .task-add-form .lui-button {
+        justify-self: start
+    }
+
+    .breakout-page .comment-replies {
+        margin-left: 10px;
+        padding-left: 9px
+    }
+}
 
 @media(max-width:700px) {
     .settings-layout, .settings-section { grid-template-columns: 1fr }

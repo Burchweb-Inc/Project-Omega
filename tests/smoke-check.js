@@ -5,6 +5,7 @@ const path = require('node:path');
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 const index = fs.readFileSync(path.join(__dirname, '..', 'views', 'index.ejs'), 'utf8');
 const courseView = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'course.ejs'), 'utf8');
+const breakoutView = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'breakout.ejs'), 'utf8');
 const todoView = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'todo.ejs'), 'utf8');
 const app = ['app.js', 'server/configure-web.js', 'server/database.js', 'beta-tests/routes.js']
   .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
@@ -13,7 +14,10 @@ const client = ['js/shared-ui.js', 'js/course.js', 'js/todo.js', 'js/live-ui.js'
   .map((file) => fs.readFileSync(path.join(__dirname, '..', 'public', file), 'utf8'))
   .join('\n');
 const sharedUi = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'shared-ui.js'), 'utf8');
+const liveUi = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'live-ui.js'), 'utf8');
+const courseClient = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'course.js'), 'utf8');
 const sidebar = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'sidebar.ejs'), 'utf8');
+const dashboardView = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'dashboard.ejs'), 'utf8');
 const schoolAdminsPage = fs.readFileSync(path.join(__dirname, '..', 'views', 'partials', 'school-admins.ejs'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
 const lockUiStyles = fs.readFileSync(path.join(__dirname, '..', 'public', 'lockui.css'), 'utf8');
@@ -25,6 +29,25 @@ assert.match(index, /socket\.io\/socket\.io\.js[\s\S]*js\/shared-ui\.js[\s\S]*js
 assert.match(sharedUi, /querySelector\('i, svg'\)[\s\S]*icon\.replaceWith\(placeholder\)/, 'Sidebar toggles should replace rendered Lucide SVGs when changing icons.');
 assert.match(sharedUi, /element\.animate\(\[[\s\S]*offsetX/, 'Desktop sidebar contents should animate between layouts.');
 assert.match(sharedUi, /prefers-reduced-motion:\s*reduce/, 'Sidebar layout animation should respect reduced-motion preferences.');
+assert.match(dashboardView, /const dashboardHeadlineName = .*user\.name[\s\S]*\$\{dashboardHeadlineName\}/, 'Dashboard headline messages should personalize copy with the signed-in user name.');
+assert.match(dashboardView, /Math\.floor\(Math\.random\(\) \* dashboardHeadlineMessages\.length\)/, 'The dashboard should render a random initial headline.');
+assert.match(liveUi, /Math\.floor\(Math\.random\(\) \* \(messages\.length - 1\)\)/, 'Dashboard headline messages should continue in random order without immediate repeats.');
+assert.match(liveUi, /window\.setInterval\([\s\S]*10_000\)/, 'Dashboard headline messages should rotate on a ten-second cadence.');
+assert.match(liveUi, /prefers-reduced-motion:\s*reduce/, 'Dashboard headline rotation should stop when reduced motion is requested.');
+assert.match(styles, /@keyframes dashboard-headline-letter-in/, 'Dashboard headline updates should animate letter by letter.');
+assert.match(styles, /\.dashboard-headline-word\s*\{[^}]*white-space:\s*nowrap/, 'Dashboard headline wraps should keep letters together within each word.');
+assert.match(breakoutView, /aria-labelledby="breakout-discussion-title"[\s\S]*id="breakout-discussion-title"/, 'The breakout discussion panel should have a programmatic heading.');
+assert.match(breakoutView, /for="breakout-comment-input"[\s\S]*for="breakout-task-input"/, 'Breakout discussion and task fields should have associated accessible labels.');
+assert.match(breakoutView, /data-breakout-reply aria-label="Reply to <%= comment\.author %>"/, 'Server-rendered discussion entries should expose accessible inline reply controls.');
+assert.match(breakoutView, /data-breakout-reply-context[\s\S]*data-breakout-reply-parent[\s\S]*name="comment"/, 'The main composer should carry reply context and the selected parent comment.');
+assert.doesNotMatch(breakoutView, /aria-label="Reply to <%= reply\.author %>"/, 'Server-rendered replies should not have their own reply controls.');
+assert.doesNotMatch(breakoutView, /reply-details|reply-form/, 'Breakout replies should not use separate per-thread reply forms.');
+assert.match(courseClient, /groupId && !comment\.parentId && canReply/, 'Live-added replies should not be reply targets.');
+assert.match(courseClient, /function bindBreakoutReplyControls[\s\S]*data-breakout-reply-cancel[\s\S]*parentInput\.value = entry\.dataset\.commentId/, 'Reply controls should select a comment and support cancelling reply mode.');
+assert.match(courseClient, /function connectLiveBreakout\(\) \{[\s\S]*bindBreakoutReplyControls\(root\)[\s\S]*typeof io !== 'function'/, 'Inline replies should work even if Socket.IO is unavailable.');
+assert.match(client, /clearBreakoutReply\(breakoutLive\)/, 'The composer should leave reply mode only after a successful comment response.');
+assert.match(styles, /\.breakout-reply-context\[hidden\]\s*\{\s*display:\s*none/, 'The reply context should remain hidden until a reply target is selected.');
+assert.match(styles, /\.breakout-page \.breakout-task > span:first-of-type[\s\S]*flex: 1/, 'Breakout task text should be allowed to shrink without wrapping its action controls.');
 assert.match(sidebar, /data-lockin-study-nudge[\s\S]*role="status"[\s\S]*hidden/, 'The LockIn Study nudge should be accessible and initially hidden.');
 assert.match(client, /lockin-study-nudge-seen-/, 'The LockIn Study nudge should persist its first display in local storage.');
 assert.match(styles, /\.study-nudge\[hidden\]\s*\{\s*display:\s*none/, 'The hidden nudge should stay hidden despite its visible flex styling.');

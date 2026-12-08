@@ -4,7 +4,6 @@
     <button class="lui-icon-button sidebar-toggle" type="button" data-sidebar-toggle aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><i data-lucide="panel-left-close"></i></button>
   </div>
   <nav class="nav-groups">
-    <div class="nav-label">MY DESK</div>
     <a class="nav-link <%= page === 'dashboard' ? 'selected' : '' %>" href="/dashboard"><i
         data-lucide="layout-dashboard"></i><span>Overview</span></a>
     <a class="nav-link <%= page === 'todo' ? 'selected' : '' %>" href="/todo?filter=pending"><i
@@ -17,11 +16,11 @@
         data-lucide="palette"></i><span>Theme marketplace</span></a>
     <% if (user.settings?.artistMode) { %><a class="nav-link <%= page === 'artist' ? 'selected' : '' %>" href="/artist"><i
         data-lucide="paintbrush-vertical"></i><span>LockIn for Artists</span></a><% } %>
+        <% if (user.isSiteAdmin) { %><a class="nav-link site-admin-link <%= page === 'site-admin' ? 'selected' : '' %>"
+        href="/site-admin"><i data-lucide="shield-check"></i><span>Site Admin</span></a>
     <div class="nav-label space-label">YOUR GROUPS</div>
     <a class="nav-link <%= page === 'groups' ? 'selected' : '' %>" href="/groups"><i
         data-lucide="users-round"></i><span>All groups</span></a>
-    <% if (user.isSiteAdmin) { %><a class="nav-link site-admin-link <%= page === 'site-admin' ? 'selected' : '' %>"
-        href="/site-admin"><i data-lucide="shield-check"></i><span>Site Admin</span></a>
       <% } %>
         <% orgs.filter(org=> org.members.some(member => member.userId === user.id)).slice(-3).forEach(org => { %><a
             class="space-link" href="/group/<%= org.slug || org.id %>"><span class="space-dot"
@@ -29,8 +28,7 @@
               <%= org.name %>
             </span></a>
           <% }) %>
-            <a class="new-space" href="/group/new"><i data-lucide="plus"></i><span>New group</span></a>
-    <div class="nav-label space-label">OTHER PRODUCTS</div>
+    <div class="nav-label space-label">MORE FROM LOCKIN</div>
     <a class="nav-link <%= page === 'lockin-study-pre' ? 'selected' : '' %>" id="lockin-study-link" href="/products/lockin-study"><i
         data-lucide="book-open-check"></i><span>LockIn Study</span></a>
     <div class="study-nudge" id="lockin-study-nudge" data-lockin-study-nudge data-user-id="<%= user.id %>" role="status" aria-live="polite" hidden>

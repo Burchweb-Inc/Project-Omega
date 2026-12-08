@@ -4,21 +4,6 @@
     color: var(--muted);
   }
 
-  .page-heading .hero {
-    display: inline-block;
-    min-height: 0;
-  }
-
-  .hero-fade-in {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .hero-fade-out {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-
   .spbtn {
     display: inline-flex;
     align-items: center;
@@ -197,12 +182,26 @@
   }
 </style>
 
-<section class="content-wrap dashboard-page" data-dashboard-live data-user-id="<%= user.id %>" data-user-name="<%= user.name %>">
+<%
+  const dashboardHeadlineName = (user.name || '').trim().split(/\s+/)[0] || 'there';
+  const dashboardHeadlineMessages = [
+    `Make today easier to carry, ${dashboardHeadlineName}.`,
+    `One step at a time, ${dashboardHeadlineName}.`,
+    `Your pace is allowed to be your own, ${dashboardHeadlineName}.`,
+    `Take a breath, then begin, ${dashboardHeadlineName}.`,
+    `Small progress still counts, ${dashboardHeadlineName}.`,
+    `It's okay to ask for a hand, ${dashboardHeadlineName}.`,
+    `Make room for a moment of rest, ${dashboardHeadlineName}.`,
+    `Your next step is enough for now, ${dashboardHeadlineName}.`
+  ];
+  const dashboardHeadlineIndex = Math.floor(Math.random() * dashboardHeadlineMessages.length);
+%>
+<section class="content-wrap dashboard-page" data-dashboard-live data-user-id="<%= user.id %>" data-user-name="<%= user.name %>" data-dashboard-headlines="<%= JSON.stringify(dashboardHeadlineMessages) %>" data-dashboard-headline-index="<%= dashboardHeadlineIndex %>">
   <div class="page-heading hero-heading">
     <div>
       <p class="time">YOUR STUDY DESK</p>
-      <h1 class="hero">Make today easier to carry.</h1>
-      <p class="lead">Hey, <%= user.name %>, ready to get some work done?</p>
+      <h1 class="hero" data-dashboard-headline aria-live="off"><%= dashboardHeadlineMessages[dashboardHeadlineIndex] %></h1>
+      <p class="lead">Your classes, people, and next steps in one calm view.</p>
     </div>
     <a class="spbtn lui-button lui-button-primary" href="/org/new"><i data-lucide="plus"></i> New Group</a>
   </div>

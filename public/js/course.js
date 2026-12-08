@@ -300,10 +300,11 @@ function commentMenuMarkup(comment, context) {
 
 function commentMarkup(comment, context) {
   const edited = comment.editedAt ? '<small class="comment-edited">edited</small>' : '';
-  const { orgId, itemId, groupId, canEdit } = context;
+  const { orgId, itemId, groupId, canEdit, canReply } = context;
   const base = groupId ? `/org/${escapeHtml(orgId)}/breakout/${escapeHtml(groupId)}/comments/${escapeHtml(comment.id)}` : `/org/${escapeHtml(orgId)}/items/${escapeHtml(itemId)}/comments/${escapeHtml(comment.id)}`;
   const editor = canEdit ? `<form class="comment-edit-form" data-live-form action="${base}/update" method="post" hidden><input type="text" name="comment" value="${escapeHtml(comment.text)}" required><small class="form-error" data-form-error hidden></small><div class="comment-edit-actions"><button class="lui-button lui-button-secondary" type="submit">Save</button><button class="lui-link" type="button" data-comment-edit-cancel>Cancel</button></div></form>` : '';
-  return `<div class="comment-entry" data-comment-id="${escapeHtml(comment.id)}"><div class="comment-body"><div class="comment-text"><strong>${escapeHtml(comment.author)}</strong> <span>${escapeHtml(comment.text)}</span>${edited}</div>${editor}</div>${commentMenuMarkup(comment, context)}</div>`;
+  const replyAction = groupId && !comment.parentId && canReply ? `<button class="reply-trigger" type="button" data-breakout-reply aria-label="Reply to ${escapeHtml(comment.author)}"><i data-lucide="corner-down-right" aria-hidden="true"></i> Reply</button>` : '';
+  return `<div class="comment-entry" data-comment-id="${escapeHtml(comment.id)}"><div class="comment-body"><div class="comment-text"><strong>${escapeHtml(comment.author)}</strong> <span>${escapeHtml(comment.text)}</span>${edited}</div>${editor}</div>${replyAction}${commentMenuMarkup(comment, context)}</div>`;
 }
 
 function appendUniqueComment(itemId, comment) {
@@ -340,7 +341,7 @@ function markCommentReported(entry) {
 
 function breakoutTaskMarkup(task, root) {
   const orgId = escapeHtml(root.dataset.orgId); const groupId = escapeHtml(root.dataset.groupId); const userId = root.dataset.userId; const groupAdmin = root.dataset.groupAdmin === 'true'; const members = JSON.parse(root.dataset.members || '[]'); const claimedName = members.find((member) => member.id === task.claimedBy)?.name || 'a member';
-  const claimAction = !task.claimedBy ? `<form data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/claim" method="post"><button class="lui-button lui-button-secondary task-action" type="submit">Claim task</button></form>` : '';
+  const claimAction = !task.claimedBy ? `<form data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/claim" method="post"><button class="lui-button lui-button-secondary task-action" type="submit">Claim</button></form>` : '';
   const unclaimAction = task.claimedBy && (groupAdmin || task.claimedBy === userId) ? `<form data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/unclaim" method="post"><button class="lui-menu-action" type="submit">Unclaim task</button></form>` : '';
   const adminActions = groupAdmin ? `<details class="inline-edit"><summary><i data-lucide="pencil"></i> Edit task</summary><form class="inline-tool-form" data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/update" method="post"><input name="title" value="${escapeHtml(task.title)}" required><button class="lui-button lui-button-secondary" type="submit">Save</button></form></details><details class="inline-edit"><summary><i data-lucide="user-plus"></i> Delegate task</summary><form class="inline-tool-form" data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/delegate" method="post"><select name="userId">${members.map((member) => `<option value="${escapeHtml(member.id)}" ${task.claimedBy === member.id ? 'selected' : ''}>${escapeHtml(member.name)}</option>`).join('')}</select><button class="lui-button lui-button-secondary" type="submit">Delegate</button></form></details><form data-live-form action="/org/${orgId}/breakout/${groupId}/tasks/${escapeHtml(task.id)}/delete" method="post"><button class="lui-menu-action lui-menu-action-danger" type="submit"><i data-lucide="trash-2"></i> Delete task</button></form>` : '';
   const menu = groupAdmin || task.claimedBy === userId ? `<details class="task-menu"><summary class="lui-icon-button" aria-label="More actions for ${escapeHtml(task.title)}"><i data-lucide="ellipsis"></i></summary><div class="task-menu-popover">${unclaimAction}${adminActions}</div></details>` : '';
@@ -349,9 +350,74 @@ function breakoutTaskMarkup(task, root) {
 }
 
 function breakoutCommentMarkup(comment, root) {
-  const context = { orgId: root.dataset.orgId, groupId: root.dataset.groupId, canEdit: root.dataset.groupAdmin === 'true' || comment.userId === root.dataset.userId, canDelete: root.dataset.groupAdmin === 'true' || comment.userId === root.dataset.userId, canViewHistory: root.dataset.groupAdmin === 'true' };
+  const context = breakoutCommentContext(comment, root);
   if (comment.parentId) return commentMarkup(comment, context);
-  return `<div class="comment-thread" data-comment-id="${escapeHtml(comment.id)}">${commentMarkup(comment, context)}<details class="reply-details"><summary class="reply-trigger"><i data-lucide="corner-down-right"></i> Reply</summary><form class="reply-form" data-live-form action="/org/${escapeHtml(root.dataset.orgId)}/breakout/${escapeHtml(root.dataset.groupId)}/comments" method="post"><input type="hidden" name="parentId" value="${escapeHtml(comment.id)}"><textarea name="comment" placeholder="Reply to this thread..." rows="1" required></textarea><button class="lui-button lui-button-secondary" type="submit">Send reply</button></form></details><div class="comment-replies"></div></div>`;
+  return `<div class="comment-thread" data-comment-id="${escapeHtml(comment.id)}">${commentMarkup(comment, context)}<div class="comment-replies"></div></div>`;
+}
+
+function breakoutCommentContext(comment, root) {
+  const groupAdmin = root.dataset.groupAdmin === 'true';
+  const members = JSON.parse(root.dataset.members || '[]');
+  return {
+    orgId: root.dataset.orgId,
+    groupId: root.dataset.groupId,
+    canEdit: groupAdmin || comment.userId === root.dataset.userId,
+    canDelete: groupAdmin || comment.userId === root.dataset.userId,
+    canViewHistory: groupAdmin,
+    canReply: members.some((member) => String(member.id) === String(root.dataset.userId))
+  };
+}
+
+function clearBreakoutReply(root, focusInput = false) {
+  const form = root?.querySelector('[data-breakout-composer]');
+  if (!form) return;
+  const context = form.querySelector('[data-breakout-reply-context]');
+  const input = form.querySelector('input[name="comment"]');
+  const parentInput = form.querySelector('[data-breakout-reply-parent]');
+  const submitLabel = form.querySelector('[data-breakout-submit-label]');
+  if (parentInput) parentInput.value = '';
+  if (context) {
+    context.hidden = true;
+    context.querySelector('[data-breakout-reply-author]').textContent = '';
+    context.querySelector('[data-breakout-reply-message]').textContent = '';
+  }
+  if (input) input.placeholder = 'Start a discussion...';
+  if (submitLabel) submitLabel.textContent = 'Post';
+  if (focusInput) input?.focus();
+}
+
+function bindBreakoutReplyControls(root) {
+  if (root.dataset.replyControlsBound === 'true') return;
+  root.dataset.replyControlsBound = 'true';
+  root.addEventListener('click', (event) => {
+    const cancel = event.target.closest('[data-breakout-reply-cancel]');
+    if (cancel) {
+      clearBreakoutReply(root, true);
+      return;
+    }
+    const trigger = event.target.closest('[data-breakout-reply]');
+    if (!trigger || !root.contains(trigger)) return;
+    const entry = trigger.closest('[data-comment-id]');
+    const form = root.querySelector('[data-breakout-composer]');
+    const parentInput = form?.querySelector('[data-breakout-reply-parent]');
+    const context = form?.querySelector('[data-breakout-reply-context]');
+    const input = form?.querySelector('input[name="comment"]');
+    if (!entry?.dataset.commentId || !parentInput || !context || !input) return;
+    const author = entry.querySelector('.comment-text strong')?.textContent?.trim() || 'this message';
+    const message = entry.querySelector('.comment-text span')?.textContent?.trim() || '';
+    const messageCharacters = Array.from(message);
+    const excerpt = messageCharacters.length > 96
+      ? `${messageCharacters.slice(0, 93).join('')}…`
+      : message;
+    parentInput.value = entry.dataset.commentId;
+    context.querySelector('[data-breakout-reply-author]').textContent = author;
+    context.querySelector('[data-breakout-reply-message]').textContent = excerpt;
+    context.hidden = false;
+    input.placeholder = 'Write a reply...';
+    const submitLabel = form.querySelector('[data-breakout-submit-label]');
+    if (submitLabel) submitLabel.textContent = 'Reply';
+    input.focus();
+  });
 }
 
 function appendBreakoutComment(comment, root) {
@@ -536,7 +602,9 @@ function bindCourseReorder(root) {
 }
 
 function connectLiveBreakout() {
-  const root = document.querySelector('[data-breakout-live]'); if (!root || typeof io !== 'function') return;
+  const root = document.querySelector('[data-breakout-live]'); if (!root) return;
+  bindBreakoutReplyControls(root);
+  if (typeof io !== 'function') return;
   window.clearInterval(liveState.presenceHeartbeat);
   liveState.socket?.disconnect(); liveState.socket = io();
   liveState.socket.on('connect', () => { liveState.socket.emit('group:join', { orgId: root.dataset.orgId }); liveState.socket.emit('breakout:presence', { orgId: root.dataset.orgId, groupId: root.dataset.groupId }); liveState.presenceHeartbeat = window.setInterval(() => liveState.socket?.emit('breakout:presence-heartbeat'), 20000); });
@@ -546,7 +614,7 @@ function connectLiveBreakout() {
   liveState.socket.on('breakout:task-deleted', ({ groupId, taskId }) => { if (groupId === root.dataset.groupId) root.querySelector(`[data-task-id="${CSS.escape(taskId)}"]`)?.remove(); });
   liveState.socket.on('breakout:board-deleted', ({ groupId }) => { if (groupId === root.dataset.groupId) root.querySelector('[data-breakout-task-list]').innerHTML = '<div class="empty-panel" data-empty-breakout-board><h3>The board is clear</h3></div>'; });
   liveState.socket.on('breakout:comment-created', ({ groupId, comment }) => { if (groupId === root.dataset.groupId) appendBreakoutComment(comment, root); });
-  liveState.socket.on('breakout:comment-updated', ({ groupId, comment }) => { if (groupId !== root.dataset.groupId || !comment) return; const entry = root.querySelector(`[data-breakout-comment-list] [data-comment-id="${CSS.escape(comment.id)}"]`); if (entry) { entry.outerHTML = commentMarkup(comment, { orgId: root.dataset.orgId, groupId, canEdit: root.dataset.groupAdmin === 'true' || comment.userId === root.dataset.userId, canDelete: root.dataset.groupAdmin === 'true' || comment.userId === root.dataset.userId, canViewHistory: root.dataset.groupAdmin === 'true' }); bindLiveForms(root); lucide.createIcons(); } });
+  liveState.socket.on('breakout:comment-updated', ({ groupId, comment }) => { if (groupId !== root.dataset.groupId || !comment) return; const entry = root.querySelector(`[data-breakout-comment-list] [data-comment-id="${CSS.escape(comment.id)}"]`); if (entry) { entry.outerHTML = commentMarkup(comment, breakoutCommentContext(comment, root)); bindLiveForms(root); lucide.createIcons(); } });
   liveState.socket.on('breakout:comment-deleted', ({ groupId, commentId }) => { if (groupId === root.dataset.groupId) finishCommentRemoval(root.querySelector(`[data-breakout-comment-list] [data-comment-id="${CSS.escape(commentId)}"]`)); });
   liveState.socket.on('breakout:comment-reported', ({ groupId, commentId }) => { if (groupId === root.dataset.groupId) markCommentReported(root.querySelector(`[data-breakout-comment-list] [data-comment-id="${CSS.escape(commentId)}"]`)); });
   enhanceBreakoutTasks(root);

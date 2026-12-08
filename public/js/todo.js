@@ -825,12 +825,15 @@ async function submitLiveForm(form, animatedEntry = null) {
         const courseLive = form.closest('[data-course-live]');
         const breakoutLive = form.closest('[data-breakout-live]');
         const dashboard = itemCardElement?.closest('[data-dashboard-live]');
-        const context = itemCardElement && courseLive ? { orgId: courseLive.dataset.orgId, itemId: itemCardElement.dataset.itemId, canEdit: courseLive.dataset.isAdmin === 'true' || payload.comment.userId === courseLive.dataset.userId, canDelete: courseLive.dataset.isAdmin === 'true' || payload.comment.userId === courseLive.dataset.userId, canViewHistory: courseLive.dataset.isAdmin === 'true' } : breakoutLive ? { orgId: breakoutLive.dataset.orgId, groupId: breakoutLive.dataset.groupId, canEdit: breakoutLive.dataset.groupAdmin === 'true' || payload.comment.userId === breakoutLive.dataset.userId, canDelete: breakoutLive.dataset.groupAdmin === 'true' || payload.comment.userId === breakoutLive.dataset.userId, canViewHistory: breakoutLive.dataset.groupAdmin === 'true' } : null;
+        const context = itemCardElement && courseLive ? { orgId: courseLive.dataset.orgId, itemId: itemCardElement.dataset.itemId, canEdit: courseLive.dataset.isAdmin === 'true' || payload.comment.userId === courseLive.dataset.userId, canDelete: courseLive.dataset.isAdmin === 'true' || payload.comment.userId === courseLive.dataset.userId, canViewHistory: courseLive.dataset.isAdmin === 'true' } : breakoutLive ? breakoutCommentContext(payload.comment, breakoutLive) : null;
         if (entry && dashboard) { entry.outerHTML = dashboardCommentMarkup(payload.comment); updateCommentCount(itemCardElement); }
         else if (entry && context) { entry.outerHTML = commentMarkup(payload.comment, context); bindLiveForms(entry.parentElement || document); lucide.createIcons(); }
       } else {
         const breakoutLive = form.closest('[data-breakout-live]');
-        if (breakoutLive) appendBreakoutComment(payload.comment, breakoutLive);
+        if (breakoutLive) {
+          appendBreakoutComment(payload.comment, breakoutLive);
+          if (form.matches('[data-breakout-composer]')) clearBreakoutReply(breakoutLive);
+        }
         else { const itemId = actionUrl.split('/').at(-2); appendUniqueComment(itemId, payload.comment); }
       }
     }
