@@ -197,6 +197,15 @@
   const dashboardHeadlineIndex = Math.floor(Math.random() * dashboardHeadlineMessages.length);
 %>
 <section class="content-wrap dashboard-page" data-dashboard-live data-user-id="<%= user.id %>" data-user-name="<%= user.name %>" data-dashboard-headlines="<%= JSON.stringify(dashboardHeadlineMessages) %>" data-dashboard-headline-index="<%= dashboardHeadlineIndex %>">
+  <% const unreadMentions = (user.notifications || []).filter(notification => notification.type === 'mention' && !notification.read && notification.href).slice(0, 5); %>
+  <div class="dashboard-mention-alerts" data-dashboard-mention-alerts role="region" aria-label="New mentions" aria-live="polite" <%= unreadMentions.length ? '' : 'hidden' %>>
+    <% unreadMentions.forEach(notification => { %>
+      <article class="dashboard-mention-alert" data-dashboard-mention-alert data-notification-id="<%= notification.id %>" role="status">
+        <div class="dashboard-mention-alert-copy"><strong><%= notification.title %></strong><p><%= notification.message %></p><a class="lui-button lui-button-secondary" href="<%= notification.href %>"><%= notification.actionLabel || 'Open breakout group' %> <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div>
+        <form data-live-form action="/notifications/<%= notification.id %>/read" method="post"><button class="lui-icon-button" type="submit" aria-label="Dismiss mention notification"><i data-lucide="x" aria-hidden="true"></i></button></form>
+      </article>
+    <% }) %>
+  </div>
   <div class="page-heading hero-heading">
     <div>
       <p class="time">YOUR STUDY DESK</p>

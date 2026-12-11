@@ -788,7 +788,16 @@ async function submitLiveForm(form, animatedEntry = null) {
     if (payload.invitationAction || payload.leftGroup || payload.deletedGroup) { window.location.reload(); return; }
     if (payload.read || payload.readAll) {
       if (payload.readAll) document.querySelectorAll('.notification-item.unread').forEach((item) => item.classList.replace('unread', 'is-read'));
-      else form.closest('.notification-item')?.classList.replace('unread', 'is-read');
+      else {
+        const notificationId = form.closest('[data-notification-id]')?.dataset.notificationId;
+        const notificationItem = form.closest('.notification-item')
+          || document.querySelector(`.notification-item[data-notification-id="${CSS.escape(notificationId || '')}"]`);
+        notificationItem?.classList.replace('unread', 'is-read');
+      }
+      if (payload.readAll) document.querySelectorAll('[data-dashboard-mention-alert]').forEach((alert) => alert.remove());
+      else form.closest('[data-dashboard-mention-alert]')?.remove();
+      const mentionAlerts = document.querySelector('[data-dashboard-mention-alerts]');
+      if (mentionAlerts && !mentionAlerts.querySelector('[data-dashboard-mention-alert]')) mentionAlerts.hidden = true;
       const unread = document.querySelectorAll('.notification-item.unread').length; const badge = document.querySelector('.notification-menu .notification-count');
       if (badge) { badge.textContent = String(unread); badge.hidden = unread === 0; }
     }
@@ -832,7 +841,10 @@ async function submitLiveForm(form, animatedEntry = null) {
         const breakoutLive = form.closest('[data-breakout-live]');
         if (breakoutLive) {
           appendBreakoutComment(payload.comment, breakoutLive);
-          if (form.matches('[data-breakout-composer]')) clearBreakoutReply(breakoutLive);
+          if (form.matches('[data-breakout-composer]')) {
+            clearBreakoutReply(breakoutLive);
+            clearBreakoutMentionEditor(form);
+          }
         }
         else { const itemId = actionUrl.split('/').at(-2); appendUniqueComment(itemId, payload.comment); }
       }

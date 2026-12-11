@@ -300,11 +300,29 @@ function commentMenuMarkup(comment, context) {
 
 function commentMarkup(comment, context) {
   const edited = comment.editedAt ? '<small class="comment-edited">edited</small>' : '';
-  const { orgId, itemId, groupId, canEdit, canReply } = context;
+  const { orgId, itemId, groupId, canEdit, canReply, mentionUsernames } = context;
   const base = groupId ? `/org/${escapeHtml(orgId)}/breakout/${escapeHtml(groupId)}/comments/${escapeHtml(comment.id)}` : `/org/${escapeHtml(orgId)}/items/${escapeHtml(itemId)}/comments/${escapeHtml(comment.id)}`;
   const editor = canEdit ? `<form class="comment-edit-form" data-live-form action="${base}/update" method="post" hidden><input type="text" name="comment" value="${escapeHtml(comment.text)}" required><small class="form-error" data-form-error hidden></small><div class="comment-edit-actions"><button class="lui-button lui-button-secondary" type="submit">Save</button><button class="lui-link" type="button" data-comment-edit-cancel>Cancel</button></div></form>` : '';
   const replyAction = groupId && !comment.parentId && canReply ? `<button class="reply-trigger" type="button" data-breakout-reply aria-label="Reply to ${escapeHtml(comment.author)}"><i data-lucide="corner-down-right" aria-hidden="true"></i> Reply</button>` : '';
-  return `<div class="comment-entry" data-comment-id="${escapeHtml(comment.id)}"><div class="comment-body"><div class="comment-text"><strong>${escapeHtml(comment.author)}</strong> <span>${escapeHtml(comment.text)}</span>${edited}</div>${editor}</div>${replyAction}${commentMenuMarkup(comment, context)}</div>`;
+  const renderedText = groupId ? renderBreakoutMentionText(comment.text, mentionUsernames) : escapeHtml(comment.text);
+  return `<div class="comment-entry" data-comment-id="${escapeHtml(comment.id)}"><div class="comment-body"><div class="comment-text"><strong>${escapeHtml(comment.author)}</strong> <span>${renderedText}</span>${edited}</div>${editor}</div>${replyAction}${commentMenuMarkup(comment, context)}</div>`;
+}
+
+function renderBreakoutMentionText(text, allowedUsernames = []) {
+  const allowed = new Set(allowedUsernames.map((username) => String(username).toLowerCase()));
+  const value = String(text || '');
+  const pattern = /(^|[^a-z0-9_@])@([a-z0-9_]{3,24})(?=$|[^a-z0-9_])/gi;
+  let output = '';
+  let cursor = 0;
+  for (const match of value.matchAll(pattern)) {
+    output += escapeHtml(value.slice(cursor, match.index));
+    output += escapeHtml(match[1]);
+    output += allowed.has(match[2].toLowerCase())
+      ? `<strong class="comment-mention">@${escapeHtml(match[2])}</strong>`
+      : escapeHtml(`@${match[2]}`);
+    cursor = match.index + match[0].length;
+  }
+  return output + escapeHtml(value.slice(cursor));
 }
 
 function appendUniqueComment(itemId, comment) {
@@ -364,7 +382,8 @@ function breakoutCommentContext(comment, root) {
     canEdit: groupAdmin || comment.userId === root.dataset.userId,
     canDelete: groupAdmin || comment.userId === root.dataset.userId,
     canViewHistory: groupAdmin,
-    canReply: members.some((member) => String(member.id) === String(root.dataset.userId))
+    canReply: members.some((member) => String(member.id) === String(root.dataset.userId)),
+    mentionUsernames: members.map((member) => member.username).filter(Boolean)
   };
 }
 
@@ -372,7 +391,7 @@ function clearBreakoutReply(root, focusInput = false) {
   const form = root?.querySelector('[data-breakout-composer]');
   if (!form) return;
   const context = form.querySelector('[data-breakout-reply-context]');
-  const input = form.querySelector('input[name="comment"]');
+  const input = form.querySelector('[data-mention-editor]') || form.querySelector('input[name="comment"]');
   const parentInput = form.querySelector('[data-breakout-reply-parent]');
   const submitLabel = form.querySelector('[data-breakout-submit-label]');
   if (parentInput) parentInput.value = '';
@@ -381,7 +400,10 @@ function clearBreakoutReply(root, focusInput = false) {
     context.querySelector('[data-breakout-reply-author]').textContent = '';
     context.querySelector('[data-breakout-reply-message]').textContent = '';
   }
-  if (input) input.placeholder = 'Start a discussion...';
+  if (input?.matches('[data-mention-editor]')) {
+    input.dataset.placeholder = 'Start a discussion...';
+    input.setAttribute('aria-label', 'Write a discussion message');
+  } else if (input) input.placeholder = 'Start a discussion...';
   if (submitLabel) submitLabel.textContent = 'Post';
   if (focusInput) input?.focus();
 }
@@ -401,7 +423,7 @@ function bindBreakoutReplyControls(root) {
     const form = root.querySelector('[data-breakout-composer]');
     const parentInput = form?.querySelector('[data-breakout-reply-parent]');
     const context = form?.querySelector('[data-breakout-reply-context]');
-    const input = form?.querySelector('input[name="comment"]');
+    const input = form?.querySelector('[data-mention-editor]') || form?.querySelector('input[name="comment"]');
     if (!entry?.dataset.commentId || !parentInput || !context || !input) return;
     const author = entry.querySelector('.comment-text strong')?.textContent?.trim() || 'this message';
     const message = entry.querySelector('.comment-text span')?.textContent?.trim() || '';
@@ -413,11 +435,236 @@ function bindBreakoutReplyControls(root) {
     context.querySelector('[data-breakout-reply-author]').textContent = author;
     context.querySelector('[data-breakout-reply-message]').textContent = excerpt;
     context.hidden = false;
-    input.placeholder = 'Write a reply...';
+    if (input.matches('[data-mention-editor]')) {
+      input.dataset.placeholder = 'Write a reply...';
+      input.setAttribute('aria-label', `Reply to ${author}`);
+    } else input.placeholder = 'Write a reply...';
     const submitLabel = form.querySelector('[data-breakout-submit-label]');
     if (submitLabel) submitLabel.textContent = 'Reply';
     input.focus();
   });
+}
+
+function bindBreakoutMentions(root) {
+  const form = root.querySelector('[data-breakout-composer]');
+  const editor = form?.querySelector('[data-mention-editor]');
+  const valueInput = form?.querySelector('[data-mention-value]');
+  const picker = form?.querySelector('[data-mention-picker]');
+  const options = picker?.querySelector('[data-mention-options]');
+  const status = picker?.querySelector('[data-mention-status]');
+  if (!form || !editor || !valueInput || !picker || !options || !status || editor.dataset.mentionBound === 'true') return;
+  editor.dataset.mentionBound = 'true';
+
+  const members = JSON.parse(root.dataset.members || '[]')
+    .filter((member) => /^[a-z0-9_]{3,24}$/i.test(String(member.username || '')));
+  let mentionState = null;
+
+  const syncValue = () => {
+    valueInput.value = editor.textContent.replace(/\u00a0/g, ' ').replace(/\r?\n/g, ' ');
+  };
+  const closePicker = () => {
+    mentionState = null;
+    picker.hidden = true;
+    editor.setAttribute('aria-expanded', 'false');
+    editor.removeAttribute('aria-activedescendant');
+  };
+  const caretPrefix = () => {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !(selection.anchorNode === editor || editor.contains(selection.anchorNode))) return '';
+    const caret = selection.getRangeAt(0).cloneRange();
+    caret.collapse(true);
+    const prefixRange = document.createRange();
+    prefixRange.selectNodeContents(editor);
+    prefixRange.setEnd(caret.startContainer, caret.startOffset);
+    return prefixRange.toString();
+  };
+  const renderOptions = () => {
+    options.replaceChildren();
+    const visibleMembers = mentionState.candidates.slice(0, 8);
+    visibleMembers.forEach((member, index) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'lui-mention-option';
+      option.id = `${options.id}-option-${member.username}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(index === mentionState.activeIndex));
+      option.dataset.mentionUsername = member.username;
+      option.tabIndex = -1;
+      const name = document.createElement('span');
+      name.textContent = member.name;
+      const username = document.createElement('small');
+      username.textContent = `@${member.username}`;
+      option.append(name, username);
+      option.addEventListener('pointerdown', (event) => event.preventDefault());
+      option.addEventListener('click', () => insertMention(member.username));
+      options.append(option);
+    });
+    status.hidden = true;
+    status.textContent = '';
+    if (!mentionState.candidates.length) {
+      status.textContent = 'No group members match that username.';
+      status.hidden = false;
+    } else if (mentionState.candidates.length > 8) {
+      status.textContent = 'Keep typing to narrow the results.';
+      status.hidden = false;
+    }
+    const activeOption = visibleMembers[mentionState.activeIndex];
+    if (activeOption) editor.setAttribute('aria-activedescendant', `${options.id}-option-${activeOption.username}`);
+    else editor.removeAttribute('aria-activedescendant');
+  };
+  const updatePicker = () => {
+    syncValue();
+    const prefix = caretPrefix();
+    const match = prefix.match(/(?:^|[^a-z0-9_@])@([a-z0-9_]{0,24})$/i);
+    if (!match) {
+      closePicker();
+      return;
+    }
+    const query = match[1].toLowerCase();
+    const candidates = members.filter((member) => String(member.username).toLowerCase().startsWith(query));
+    mentionState = {
+      tokenStart: prefix.length - query.length - 1,
+      tokenEnd: prefix.length,
+      candidates,
+      activeIndex: candidates.length === 1 ? 0 : -1
+    };
+    picker.hidden = false;
+    editor.setAttribute('aria-expanded', 'true');
+    renderOptions();
+  };
+  const textPointAt = (offset) => {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let node;
+    let consumed = 0;
+    let lastNode = null;
+    while ((node = walker.nextNode())) {
+      lastNode = node;
+      if (offset <= consumed + node.length) return { node, offset: offset - consumed };
+      consumed += node.length;
+    }
+    return lastNode
+      ? { node: lastNode, offset: lastNode.length }
+      : { node: editor, offset: editor.childNodes.length };
+  };
+  const insertMention = (username) => {
+    if (!mentionState?.candidates.some((member) => member.username === username)) return;
+    const start = textPointAt(mentionState.tokenStart);
+    const end = textPointAt(mentionState.tokenEnd);
+    const range = document.createRange();
+    range.setStart(start.node, start.offset);
+    range.setEnd(end.node, end.offset);
+    range.deleteContents();
+    const mention = document.createElement('strong');
+    mention.className = 'mention-token';
+    mention.contentEditable = 'false';
+    mention.dataset.mentionUsername = username;
+    mention.textContent = `@${username}`;
+    const trailingSpace = document.createTextNode(' ');
+    const insertion = document.createDocumentFragment();
+    insertion.append(mention, trailingSpace);
+    range.insertNode(insertion);
+    const caret = document.createRange();
+    caret.setStartAfter(trailingSpace);
+    caret.collapse(true);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(caret);
+    closePicker();
+    syncValue();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  editor.addEventListener('input', () => {
+    editor.removeAttribute('aria-invalid');
+    const error = form.querySelector('[data-form-error]');
+    if (error) error.hidden = true;
+    updatePicker();
+  });
+  editor.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && mentionState) {
+      event.preventDefault();
+      closePicker();
+      return;
+    }
+    if (!mentionState) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+      return;
+    }
+    if (event.key === 'ArrowDown' && mentionState.candidates.length) {
+      event.preventDefault();
+      mentionState.activeIndex = (mentionState.activeIndex + 1) % Math.min(mentionState.candidates.length, 8);
+      renderOptions();
+    } else if (event.key === 'ArrowUp' && mentionState.candidates.length) {
+      event.preventDefault();
+      mentionState.activeIndex = mentionState.activeIndex <= 0
+        ? Math.min(mentionState.candidates.length, 8) - 1
+        : mentionState.activeIndex - 1;
+      renderOptions();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const candidate = mentionState.candidates[mentionState.activeIndex];
+      if (candidate) insertMention(candidate.username);
+      else if (!mentionState.candidates.length) {
+        closePicker();
+        form.requestSubmit();
+      }
+    } else if (event.key === ' ' && mentionState.candidates.length === 1) {
+      event.preventDefault();
+      insertMention(mentionState.candidates[0].username);
+    }
+  });
+  editor.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const text = event.clipboardData.getData('text/plain').replace(/\r?\n/g, ' ');
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !(selection.anchorNode === editor || editor.contains(selection.anchorNode))) return;
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    const pastedText = document.createTextNode(text);
+    range.insertNode(pastedText);
+    range.setStartAfter(pastedText);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  form.addEventListener('submit', (event) => {
+    syncValue();
+    if (valueInput.value.trim()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const error = form.querySelector('[data-form-error]');
+    if (error) {
+      error.textContent = 'Write a message before posting.';
+      error.hidden = false;
+    }
+    editor.setAttribute('aria-invalid', 'true');
+    editor.focus();
+  }, true);
+  form.addEventListener('focusout', () => {
+    window.setTimeout(() => {
+      if (!form.contains(document.activeElement)) closePicker();
+    }, 0);
+  });
+}
+
+function clearBreakoutMentionEditor(form) {
+  const editor = form?.querySelector('[data-mention-editor]');
+  if (editor) {
+    editor.replaceChildren();
+    editor.dataset.placeholder = 'Start a discussion...';
+    editor.setAttribute('aria-label', 'Write a discussion message');
+    editor.setAttribute('aria-expanded', 'false');
+    editor.removeAttribute('aria-invalid');
+    editor.removeAttribute('aria-activedescendant');
+  }
+  const valueInput = form?.querySelector('[data-mention-value]');
+  if (valueInput) valueInput.value = '';
+  const picker = form?.querySelector('[data-mention-picker]');
+  if (picker) picker.hidden = true;
 }
 
 function appendBreakoutComment(comment, root) {
@@ -604,6 +851,7 @@ function bindCourseReorder(root) {
 function connectLiveBreakout() {
   const root = document.querySelector('[data-breakout-live]'); if (!root) return;
   bindBreakoutReplyControls(root);
+  bindBreakoutMentions(root);
   if (typeof io !== 'function') return;
   window.clearInterval(liveState.presenceHeartbeat);
   liveState.socket?.disconnect(); liveState.socket = io();

@@ -2,12 +2,24 @@ function notificationMarkup(notification) {
   const action = notification.href && notification.actionLabel ? `<a class="lui-link" href="${escapeHtml(notification.href)}">${escapeHtml(notification.actionLabel)}</a>` : '';
   return `<div class="notification-item unread" data-notification-id="${escapeHtml(notification.id)}"><div><strong>${escapeHtml(notification.title)}</strong><p>${escapeHtml(notification.message)}</p>${action}<small>${escapeHtml(new Date(notification.createdAt).toLocaleString())}</small></div><div class="notification-actions"><form data-live-form action="/notifications/${escapeHtml(notification.id)}/read" method="post"><button class="lui-icon-button" type="submit" aria-label="Mark notification read"><i data-lucide="check"></i></button></form><form data-live-form action="/notifications/${escapeHtml(notification.id)}/delete" method="post"><button class="lui-icon-button notification-delete-button" type="submit" aria-label="Delete notification"><i data-lucide="trash-2"></i></button></form></div></div>`;
 }
+function dashboardMentionAlertMarkup(notification) {
+  const actionLabel = notification.actionLabel || 'Open breakout group';
+  return `<article class="dashboard-mention-alert" data-dashboard-mention-alert data-notification-id="${escapeHtml(notification.id)}" role="status"><div class="dashboard-mention-alert-copy"><strong>${escapeHtml(notification.title)}</strong><p>${escapeHtml(notification.message)}</p><a class="lui-button lui-button-secondary" href="${escapeHtml(notification.href)}">${escapeHtml(actionLabel)} <i data-lucide="arrow-up-right" aria-hidden="true"></i></a></div><form data-live-form action="/notifications/${escapeHtml(notification.id)}/read" method="post"><button class="lui-icon-button" type="submit" aria-label="Dismiss mention notification"><i data-lucide="x" aria-hidden="true"></i></button></form></article>`;
+}
+function showDashboardMention(notification) {
+  const alerts = document.querySelector('[data-dashboard-mention-alerts]');
+  if (!alerts || !notification.id || !notification.href || alerts.querySelector(`[data-notification-id="${CSS.escape(notification.id)}"]`)) return;
+  alerts.insertAdjacentHTML('beforeend', dashboardMentionAlertMarkup(notification));
+  alerts.hidden = false;
+  bindLiveForms(alerts.lastElementChild);
+  lucide.createIcons();
+}
 function pushCategoryEnabled(notification) {
   const settings = document.body?.dataset || {};
   if (settings.pushEnabled !== 'true') return false;
   if (notification.type === 'breakout-comment') return settings.pushBreakoutComments !== 'false';
   if (notification.type === 'breakout-task') return settings.pushBreakoutTasks !== 'false';
-  if (notification.type === 'breakout-ping') return settings.pushMentions !== 'false';
+  if (notification.type === 'breakout-ping' || notification.type === 'mention') return settings.pushMentions !== 'false';
   if (notification.type === 'announcement') return settings.pushAnnouncements !== 'false';
   return false;
 }
@@ -240,6 +252,7 @@ function connectLiveNotifications() {
   liveState.notificationSocket.on('notification:added', (notification) => {
     if (notification.type === 'warning') showWarningModal(notification);
     if (notification.type === 'announcement') showAnnouncementModal(notification);
+    if (notification.type === 'mention') showDashboardMention(notification);
     const popover = document.querySelector('.notification-popover');
     if (popover && notification.id && !popover.querySelector(`[data-notification-id="${CSS.escape(notification.id)}"]`)) { popover.querySelector('.notification-empty')?.remove(); popover.insertAdjacentHTML('beforeend', notificationMarkup(notification)); bindLiveForms(popover.lastElementChild); bindNotificationGestures(popover.lastElementChild); lucide.createIcons(); }
     showLiveSuccess(notification.actionLabel ? `${notification.title} · ${notification.actionLabel}` : notification.title);

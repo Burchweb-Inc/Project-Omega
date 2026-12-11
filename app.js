@@ -20,6 +20,7 @@ const { isSyncDue, isSyncSchedule, syncInterval } = require('./utils/task-sync-s
 const { taskSyncConfiguration } = require('./utils/task-sync-config');
 const sharedGroupUserIds = require('./utils/shared-group-users');
 const searchUsers = require('./utils/search-users');
+const { renderMentionText } = require('./utils/mentions');
 const siteAdminUserPage = require('./utils/site-admin-user-page');
 const { DASHBOARD_FEED_PAGE_SIZE, dashboardFeedPage, sortDashboardFeedItems } = require('./utils/dashboard-feed');
 const { discoverFocusBackgrounds } = require('./utils/focus-backgrounds');
@@ -486,8 +487,13 @@ function renderLinkedText(text, links = []) {
   }
   return output + escapeHtmlServer(value.slice(cursor));
 }
+function renderGroupCommentText(text, group) {
+  const memberIds = new Set(group?.members || []);
+  const usernames = users.filter((user) => memberIds.has(user.id)).map((user) => user.username);
+  return renderMentionText(text, usernames);
+}
 let consumeRenderGateNotice = () => null;
-function render(request, response, page, extra = {}) { normalizeUserTasks(request.user); if (request.user) request.user.tasks.sort((left, right) => left.position - right.position); response.render('index', { page, view: page, user: request.user, users, orgs: orgModel.all(), canEdit, canManageItem, selectedOrg: null, notifications: request.user?.notifications || [], error: request.query?.error, canonicalUrl: canonicalUrl(request), renderLinkedText, buildInfo, renderGateBanner: consumeRenderGateNotice(request.user?.id), themePreview: request.themePreview || null, ...extra }); }
+function render(request, response, page, extra = {}) { normalizeUserTasks(request.user); if (request.user) request.user.tasks.sort((left, right) => left.position - right.position); response.render('index', { page, view: page, user: request.user, users, orgs: orgModel.all(), canEdit, canManageItem, selectedOrg: null, notifications: request.user?.notifications || [], error: request.query?.error, canonicalUrl: canonicalUrl(request), renderLinkedText, renderGroupCommentText, buildInfo, renderGateBanner: consumeRenderGateNotice(request.user?.id), themePreview: request.themePreview || null, ...extra }); }
 function renderPublicPage(request, response, page, extra = {}) { response.render('index', { page, view: page, user: null, users, orgs: orgModel.all(), canEdit, selectedOrg: null, notifications: [], error: null, canonicalUrl: canonicalUrl(request), buildInfo, ...extra }); }
 consumeRenderGateNotice = registerRenderGateRoutes({
   app,
@@ -620,7 +626,7 @@ io.on('connection', (socket) => {
   });
 });
 
-registerCommentRoutes({ app, users, id, saveOrg, emitCourse, emitGroup, emitOrg, sendMutation, requireUser, getOrg, canAccess, isOrgAdmin, isOrgModerator, canManageBreakoutGroup, contentPolicyError, addNotification, appendRemovedTextForReview, appendAppealPhrase });
+registerCommentRoutes({ app, users, id, saveOrg, persistState, emitCourse, emitGroup, emitOrg, sendMutation, requireUser, getOrg, canAccess, isOrgAdmin, isOrgModerator, canManageBreakoutGroup, contentPolicyError, addNotification, appendRemovedTextForReview, appendAppealPhrase });
 
 app.get('/', (request, response) => {
   request.user = currentUser(request);
