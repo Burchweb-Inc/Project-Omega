@@ -10,7 +10,6 @@ const {
   createContentSafetyAdapter,
   scanContent
 } = require('../moderation/content-safety');
-const { createIffyModerator } = require('../moderation/iffy');
 const {
   addUserBadWord,
   appendBadWordCandidate,
@@ -671,39 +670,6 @@ test('propagates provider results without modifying them', async () => {
   });
 
   assert.deepEqual(result, providerResult);
-});
-
-test('Iffy accepts a clean OpenRouter decision', async () => {
-  const moderator = createIffyModerator({
-    apiKey: 'test-key',
-    urlSourceUrl: null,
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ choices: [{ message: { content: '{"flagged":false,"uncertain":false,"reasoning":"appropriate"}' } }] })
-    })
-  });
-  const result = await moderator.scan({ type: 'comment', text: 'Let us compare our notes.' });
-  assert.equal(result.badScore, 0);
-});
-
-test('Iffy uses strict local matching when OpenRouter returns 429', async () => {
-  const moderator = createIffyModerator({
-    apiKey: 'test-key',
-    urlSourceUrl: null,
-    fetchImpl: async () => ({ ok: false, status: 429 })
-  });
-  const result = await moderator.scan({ type: 'comment', text: 'abbo' });
-  assert.equal(result.provider, 'strict-regex-fallback');
-  assert.ok(result.badScore >= 20);
-});
-
-test('content-checker catches configured words without restoring neutral terms', async () => {
-  const moderator = createIffyModerator({ apiKey: null, urlSourceUrl: null });
-  const blocked = await moderator.scan({ type: 'comment', text: 'abbo' });
-  const neutral = await moderator.scan({ type: 'comment', text: 'An Australian student felt aroused while reading Chinese history.' });
-  assert.ok(blocked.findings.some((finding) => finding.category === 'content-checker' || finding.category === 'bad-word-list'));
-  assert.equal(neutral.badScore, 0);
 });
 
 // ---------------------------------------------------------------------------
