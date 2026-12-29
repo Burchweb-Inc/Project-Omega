@@ -1,12 +1,14 @@
 require('dotenv').config() ;
 
-const pino = require('pino-http')()
+// Session tokens are bearer credentials: keep cookies out of the request log.
+const pino = require('pino-http')({
+  redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]']
+});
 const config = require('./config.js');
 const creators = require('./config/creators');
 const express = require('express');
 const http = require('http');
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
 const packageInfo = require('./package.json');
 const { marked } = require('marked');
@@ -18,17 +20,28 @@ const { appendRemovedTextForReview, appendAppealPhrase, reviewQueuedBadWords, re
 const { discoverAppleCalendar, syncAppleReminders, syncGoogleTasks } = require('./utils/task-integrations');
 const { isSyncDue, isSyncSchedule, syncInterval } = require('./utils/task-sync-schedule');
 const { taskSyncConfiguration } = require('./utils/task-sync-config');
-const sharedGroupUserIds = require('./utils/shared-group-users');
-const searchUsers = require('./utils/search-users');
+const createUserRouter = require('./users/routes');
+const { encrypt: encryptData, decrypt: decryptData } = require('./utils/task-encryption');
 const siteAdminUserPage = require('./utils/site-admin-user-page');
 const { DASHBOARD_FEED_PAGE_SIZE, dashboardFeedPage, sortDashboardFeedItems } = require('./utils/dashboard-feed');
 const { discoverFocusBackgrounds } = require('./utils/focus-backgrounds');
 const { organizeTasks } = require('./utils/todo-order');
+const { fetchLinkPreviewHtml } = require('./utils/link-preview');
+const { createSessionStore } = require('./server/sessions');
+const { dueImportance, normalizeLink, normalizeTask, refreshTaskState } = require('./utils/task-shape');
 const registerRenderGateRoutes = require('./beta-tests/routes');
 const registerThemeRoutes = require('./themes/routes');
 const themeCatalog = require('./themes/catalog');
+const registerSsoRoutes = require('./sso/routes');
+const createRequestProtection = require('./server/request-protection');
 
 const app = express();
+// Behind the reverse proxy the socket address is the proxy, so the login limiter and
+// IP geolocation need the forwarded client address. Opt in with TRUST_PROXY (hops).
+const trustProxy = String(process.env.TRUST_PROXY || '').trim().toLowerCase();
+if (['true', 'yes', 'on'].includes(trustProxy)) app.set('trust proxy', 1);
+else if (/^\d+$/.test(trustProxy) && trustProxy !== '0') app.set('trust proxy', Number(trustProxy));
+else if (trustProxy && !['false', 'off', 'no'].includes(trustProxy)) app.set('trust proxy', trustProxy);
 app.use(pino);
 
 const taskSyncConfig = taskSyncConfiguration(config);
@@ -37,6 +50,22 @@ const port = require('./server/port')(process.argv[2], process.env.PORT);
 const host = process.env.HOST || '0.0.0.0';
 const serviceWorkerVersion = 'lockin-sw-20261113-3';
 const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
+const publicBaseUrl = (() => {
+  const value = String(process.env.PUBLIC_URL || process.env.ORIGIN || '').trim();
+  if (!value) {
+    if (process.env.NODE_ENV === 'production') throw new Error('PUBLIC_URL is required in production.');
+    return '';
+  }
+  let parsed;
+  try { parsed = new URL(value); } catch (error) { throw new Error('PUBLIC_URL must be an absolute URL.'); }
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('PUBLIC_URL must use http or https.');
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+    throw new Error('PUBLIC_URL must be a bare origin without a path, query, or fragment.');
+  }
+  if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') throw new Error('PUBLIC_URL must use https in production.');
+  return parsed.origin;
+})();
+const oidcSigner = require('./sso/oidc')(dataDir);
 const db = require('./server/database')(dataDir);
 
 const userModel = require('./users/model')(db); // user table and functions to access it are imported here
@@ -46,6 +75,7 @@ const feedbackModel = require('./feedback/model')(db);
 const announcementModel = require('./announcements/model')(db);
 const badWordModel = require('./bad-words/model')(db);
 const themeModel = require('./themes/model')(db);
+const ssoModel = require('./sso/model')(db);
 
 userModel.init(); // creates and migrates the user table when needed
 orgModel.init();
@@ -55,6 +85,7 @@ announcementModel.init();
 betaGateAttemptModel.init();
 themeModel.init();
 themeCatalog.syncCatalog(themeModel, path.join(__dirname, 'public', 'themes'));
+ssoModel.init();
 
 const buildIdModel = require('./utils/build-id').initializeBuildIds(db, path.join(dataDir, '.build-id-key'));
 const buildInfo = buildIdModel.createBuild({
@@ -72,7 +103,20 @@ require('./server/configure-web')(app, {
   serviceWorkerVersion
 });
 
-const sessions = new Map();
+// Mount after configure-web so the body parser and security headers are in place.
+app.use(createRequestProtection({
+  getOrigin: (request) => publicOrigin(request),
+  mutationLimit: process.env.MUTATION_RATE_LIMIT,
+  authLimit: process.env.AUTH_RATE_LIMIT,
+  windowMs: process.env.MUTATION_RATE_WINDOW_MS
+}));
+
+const ADMIN_USERNAME = 'admin';
+const LOGIN_ATTEMPT_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_ATTEMPT_LIMIT = 8;
+const LOGIN_ATTEMPT_TRACKING_LIMIT = 1000;
+const IP_LOCATION_CACHE_LIMIT = 5000;
+const sessions = createSessionStore();
 const snarkyTypePending = new Map();
 const snarkyTypeLinkRequests = new Map();
 const googleTasksOAuthStates = new Map();
@@ -82,37 +126,6 @@ const courseReorderWindows = new Map();
 const ipLocationCache = new Map();
 const breakoutPresence = new Map();
 const breakoutPingWindows = new Map();
-
-function loadTaskEncryptionKey() {
-  if (process.env.TASK_ENCRYPTION_KEY) {
-    const key = Buffer.from(process.env.TASK_ENCRYPTION_KEY, 'base64url');
-    if (key.length !== 32) throw new Error('TASK_ENCRYPTION_KEY must decode to exactly 32 bytes.');
-    return key;
-  }
-  const keyPath = path.join(dataDir, '.task-encryption-key');
-  if (!fs.existsSync(keyPath)) fs.writeFileSync(keyPath, crypto.randomBytes(32), { mode: 0o600 });
-  fs.chmodSync(keyPath, 0o600);
-  const key = fs.readFileSync(keyPath);
-  if (key.length !== 32) throw new Error(`${keyPath} must contain exactly 32 bytes.`);
-  return key;
-}
-
-const taskEncryptionKey = loadTaskEncryptionKey();
-
-function encryptData(value) {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', taskEncryptionKey, iv);
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
-  return `v1:${iv.toString('base64url')}:${cipher.getAuthTag().toString('base64url')}:${ciphertext.toString('base64url')}`;
-}
-
-function decryptData(storedValue) {
-  if (!storedValue?.startsWith('v1:')) return JSON.parse(storedValue || 'null');
-  const [, encodedIv, encodedTag, encodedCiphertext] = storedValue.split(':');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', taskEncryptionKey, Buffer.from(encodedIv, 'base64url'));
-  decipher.setAuthTag(Buffer.from(encodedTag, 'base64url'));
-  return JSON.parse(Buffer.concat([decipher.update(Buffer.from(encodedCiphertext, 'base64url')), decipher.final()]).toString('utf8'));
-}
 
 async function syncUserTaskIntegrations(user, providers = ['googleTasks', 'appleReminders']) {
   if (!taskSyncConfig.enabled) return { busy: false, disabled: true, synced: [], errors: [] };
@@ -181,39 +194,78 @@ function saveOrg(org) {
 const users = userModel.all();
 if (userModel.needsEncryptionMigration()) userModel.persistState(users);
 
+function bootstrapFirstSiteAdmin() {
+  const username = String(process.env.BOOTSTRAP_ADMIN_USERNAME || '').trim().toLowerCase();
+  const password = String(process.env.BOOTSTRAP_ADMIN_PASSWORD || '');
+  if (!username && !password) return;
+  if (!username || !password) throw new Error('BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD must be set together.');
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error('BOOTSTRAP_ADMIN_USERNAME must be 3 to 24 lowercase letters, numbers, or underscores.');
+  if (password.length < 12) throw new Error('BOOTSTRAP_ADMIN_PASSWORD must be at least 12 characters.');
+  const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+  if (userCount > 0) {
+    console.warn('BOOTSTRAP_ADMIN_* is ignored because the database already contains users.');
+    return;
+  }
+  const name = String(process.env.BOOTSTRAP_ADMIN_NAME || 'Site Admin').trim().slice(0, 80) || 'Site Admin';
+  users.push({ id: id(), name, username, age: 18, passwordHash: passwordHash(password), isSiteAdmin: true, tasks: [], settings: {} });
+  persistState();
+  console.log(`Created the first site admin @${username}. Remove BOOTSTRAP_ADMIN_PASSWORD from the environment.`);
+}
+
+bootstrapFirstSiteAdmin();
 
 function id() { return crypto.randomBytes(4).toString('hex'); }
 function slug(value) { return value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || id(); }
-function secureSlug(value) { return `${slug(value).slice(0, 24)}-${crypto.randomBytes(24).toString('base64url')}`; }
+function safeDecodeUriComponent(value) {
+  try { return decodeURIComponent(value); } catch (error) { return value; }
+}
 function parseCookies(request) {
   return Object.fromEntries((request.headers.cookie || '').split(';').filter(Boolean).map((part) => {
     const [key, ...value] = part.trim().split('=');
-    return [key, decodeURIComponent(value.join('='))];
+    return [key, safeDecodeUriComponent(value.join('='))];
   }));
 }
+function secureCookieSuffix() {
+  return process.env.NODE_ENV === 'production' || publicBaseUrl.startsWith('https:') ? '; Secure' : '';
+}
 function setSession(response, userId) {
-  const token = id() + id();
-  sessions.set(token, userId);
-  response.setHeader('Set-Cookie', `session=${token}; HttpOnly; Path=/; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+  const token = sessions.create(userId);
+  response.setHeader('Set-Cookie', `session=${token}; HttpOnly; Path=/; SameSite=Lax${secureCookieSuffix()}`);
+}
+function clearSession(token) {
+  sessions.delete(token);
+}
+function sessionUserId(request) {
+  return sessions.userIdForToken(parseCookies(request).session);
 }
 function passwordHash(password, salt = crypto.randomBytes(16).toString('hex')) {
-  return `${salt}:${crypto.scryptSync(password, salt, 64).toString('hex')}`;
+  return `${salt}:${crypto.scryptSync(String(password ?? ''), salt, 64).toString('hex')}`;
 }
 function passwordMatches(password, storedHash) {
-  if (!storedHash) return false;
-  const [salt, expected] = storedHash.split(':');
-  const actual = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
+  if (typeof storedHash !== 'string' || !storedHash.includes(':')) return false;
+  const [salt, encoded] = storedHash.split(':');
+  const expected = Buffer.from(encoded || '', 'hex');
+  // timingSafeEqual throws on mismatched lengths, so reject malformed hashes first.
+  if (!salt || expected.length !== 64) return false;
+  return crypto.timingSafeEqual(crypto.scryptSync(String(password ?? ''), salt, 64), expected);
 }
 function loginAllowed(request) {
-  const key = request.ip || 'local'; const now = Date.now(); const attempts = (loginAttempts.get(key) || []).filter((time) => now - time < 10 * 60 * 1000);
-  loginAttempts.set(key, attempts); return attempts.length < 8;
+  const key = request.ip || 'local'; const now = Date.now();
+  const attempts = (loginAttempts.get(key) || []).filter((time) => now - time < LOGIN_ATTEMPT_WINDOW_MS);
+  loginAttempts.set(key, attempts); return attempts.length < LOGIN_ATTEMPT_LIMIT;
 }
 function recordLoginFailure(request) {
-  const key = request.ip || 'local'; loginAttempts.set(key, [...(loginAttempts.get(key) || []), Date.now()]);
+  const key = request.ip || 'local'; const now = Date.now();
+  // One entry per source address; drop stale addresses so the map cannot grow forever.
+  if (loginAttempts.size >= LOGIN_ATTEMPT_TRACKING_LIMIT) {
+    for (const [entryKey, times] of loginAttempts) {
+      if (!times.some((time) => now - time < LOGIN_ATTEMPT_WINDOW_MS)) loginAttempts.delete(entryKey);
+    }
+  }
+  loginAttempts.set(key, [...(loginAttempts.get(key) || []), now]);
 }
 function currentUser(request) {
-  const userId = sessions.get(parseCookies(request).session);
+  const userId = sessionUserId(request);
   return users.find((user) => user.id === userId);
 }
 function snarkyTypeConfigured() {
@@ -223,8 +275,7 @@ function snarkyTypeIdentity(user) {
   return user?.settings?.snarkyType || null;
 }
 function snarkyTypeCallbackUrl(request, state = '') {
-  const origin = process.env.PUBLIC_URL || `${request.protocol}://${request.get('host')}`;
-  const callback = new URL('/auth/snarkytype/callback', origin);
+  const callback = new URL('/auth/snarkytype/callback', publicOrigin(request));
   if (state) callback.searchParams.set('state', state);
   return callback.toString();
 }
@@ -321,9 +372,10 @@ function emitCourse(org, course, event, payload) { io.to(courseRoom(org.id, cour
 function emitOrg(org, event, payload) { io.to(orgRoom(org.id)).emit(event, payload); }
 function emitGroup(org, event, payload) { io.to(groupRoom(org.id)).emit(event, payload); }
 function emitTodo(userId, event, payload) {
-  const user = users.find((entry) => entry.id === userId);
-  const todoPendingCount = (user?.tasks || []).filter((task) => !task.done).length;
-  io.to(todoRoom(userId)).emit(event, { ...payload, todoPendingCount, todoTaskCount: (user?.tasks || []).length });
+  const tasks = users.find((entry) => entry.id === userId)?.tasks || [];
+  let todoPendingCount = 0;
+  for (const task of tasks) if (!task.done) todoPendingCount += 1;
+  io.to(todoRoom(userId)).emit(event, { ...payload, todoPendingCount, todoTaskCount: tasks.length });
 }
 function emitNotification(userId, notification) { io.to(notificationRoom(userId)).emit('notification:added', notification); }
 function groupPresencePayload(org, groupId) {
@@ -341,12 +393,6 @@ function isUserOnBreakoutPage(orgId, groupId, userId) {
   return [...breakoutPresence.values()].some((record) => record.orgId === orgId && record.groupId === groupId && record.userId === userId && Date.now() - record.lastSeen <= 60000);
 }
 function emitCourseAdmins(org, course, event, payload) { io.to(courseAdminRoom(org.id, course.id)).emit(event, payload); }
-function dueImportance(due) {
-  if (!due || due === 'No date') return 'Unscheduled';
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const dueDate = new Date(`${due}T00:00:00`); const days = Math.round((dueDate - today) / 86400000);
-  if (days < 0) return 'Overdue'; if (days === 0) return 'Today'; if (days <= 3) return 'Soon'; return 'Later';
-}
 function courseDayForUser(user, course) {
   return user?.settings?.courseDays?.[course.id] === 'B' ? 'B' : 'A';
 }
@@ -381,6 +427,7 @@ async function ipLocation(ip) {
     const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 1200);
     const result = await fetch(`https://ipapi.co/${encodeURIComponent(normalizedIp)}/json/`, { signal: controller.signal, headers: { Accept: 'application/json' } }); clearTimeout(timeout);
     const data = await result.json(); const location = data.timezone ? { timezone: data.timezone, locale: courseDateLocale(data.country_code) } : fallbackIpLocation();
+    if (ipLocationCache.size >= IP_LOCATION_CACHE_LIMIT) ipLocationCache.delete(ipLocationCache.keys().next().value);
     ipLocationCache.set(normalizedIp, location); return location;
   } catch (error) { return fallbackIpLocation(); }
 }
@@ -398,8 +445,6 @@ async function userDateLocation(user, request) {
   if (settings.dateFormat && settings.dateFormat !== 'auto') location.locale = settings.dateFormat === 'mdy' ? 'en-US' : settings.dateFormat === 'ymd' ? 'sv-SE' : 'en-GB';
   return location;
 }
-function normalizeLink(link) { const url = String(typeof link === 'string' ? link : link?.url || ''); let domain = url; try { domain = new URL(url).hostname; } catch (error) {} const fallbackImage = domain && domain !== url ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128` : ''; return typeof link === 'string' ? { url, title: domain, description: '', image: fallbackImage, domain } : { url, title: link.title || domain, description: link.description || '', image: link.image || fallbackImage, domain: link.domain || domain }; }
-function normalizeLinks(links) { return (Array.isArray(links) ? links : []).filter((link) => link?.url).map(normalizeLink); }
 function taskLinkPreviewMeta(task) {
   const title = `${task?.title || 'Study task'} — LockIn`;
   const description = [task?.details || '', task?.due && task.due !== 'No date' ? `Due ${task.due}` : ''].filter(Boolean).join(' · ');
@@ -411,14 +456,15 @@ async function taskLinkPreviews(task) {
   return links.map((link) => ({ ...link, title, description }));
 }
 function submittedLinkUrls(value) { return [...new Set(String(value || '').match(/https?:\/\/[^\s<>"']+/gi) || [])].map((entry) => entry.replace(/[),.;!?]+$/, '')).filter((entry) => { try { const url = new URL(entry); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password; } catch (error) { return false; } }).slice(0, 5); }
+
 async function fetchLinkPreviews(value) {
   const links = submittedLinkUrls(value);
   return Promise.all(links.map(async (link) => {
     const fallback = normalizeLink(link);
     try {
-      const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 5000);
-      const result = await fetch(link, { signal: controller.signal, redirect: 'follow', headers: { Accept: 'text/html,application/xhtml+xml' } });
-      const html = (await result.text()).slice(0, 500000);
+      const preview = await fetchLinkPreviewHtml(link);
+      if (!preview) return fallback;
+      const { response: result, html } = preview;
       const readMeta = (...names) => {
         for (const name of names) {
           const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -431,13 +477,10 @@ async function fetchLinkPreviews(value) {
       const title = readMeta('og:title', 'twitter:title') || (html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || '').trim() || fallback.title;
       const description = readMeta('og:description', 'twitter:description', 'description');
       const image = resolveUrl(readMeta('og:image', 'og:image:url', 'twitter:image', 'twitter:image:src', 'image_src')) || `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(link).hostname)}&sz=128`;
-      clearTimeout(timeout);
       return { url: link, title, description, image, domain: new URL(link).hostname, status: result.status };
     } catch (error) { return fallback; }
   }));
 }
-function normalizeTask(task, index = 0) { return { ...task, details: task.details || '', links: normalizeLinks(task.links), position: Number.isFinite(Number(task.position)) ? Number(task.position) : index, linked: task.sourceId ? task.linked !== false : false, importance: dueImportance(task.due) }; }
-function normalizeUserTasks(user) { if (!user) return; user.tasks = (user.tasks || []).map(normalizeTask); }
 function pushNotificationSettings(user) {
   return { enabled: false, breakoutComments: true, breakoutTasks: true, mentions: true, announcements: true, ...(user?.settings?.pushNotifications || {}) };
 }
@@ -456,7 +499,10 @@ function refreshModerationStatus(user) {
   return user?.moderationStatus || 'active';
 }
 function safeReturnTo(value) {
-  return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/dashboard';
+  if (typeof value === 'string' && /[\u0000-\u001f\u007f]/.test(value)) return '/dashboard';
+  // Browsers treat "/\\host" as protocol relative, so a backslash is a redirect escape too.
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/dashboard';
+  return value;
 }
 function authRedirect(path, error, next) {
   const params = new URLSearchParams();
@@ -473,7 +519,10 @@ function requireUser(request, response, next) {
 }
 function membership(org, user) { return org && user ? org.members.find((member) => member.userId === user.id) : null; }
 function pendingInvite(org, user) { return org && user ? (org.pendingInvites || []).find((invite) => invite.userId === user.id) : null; }
-function canonicalUrl(request) { return `${process.env.PUBLIC_URL || 'https://lockedin.burchweb.com'}${request.path}`; }
+function canonicalUrl(request) { return `${publicOrigin(request)}${request.path}`; }
+function publicOrigin(request) {
+  return (publicBaseUrl || `${request.protocol}://${request.get('host')}`).replace(/\/+$/, '');
+}
 function escapeHtmlServer(value) { return String(value ?? '').replace(/[&<>'"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character])); }
 function trimmedLinkLabel(url) { try { const parsed = new URL(url); return `${parsed.hostname.replace(/^www\./i, '')}${parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '')}`; } catch (error) { return String(url).replace(/^https?:\/\//i, '').replace(/^www\./i, '').split(/[?#]/)[0].replace(/\/$/, ''); } }
 function renderLinkedText(text, links = []) {
@@ -487,8 +536,8 @@ function renderLinkedText(text, links = []) {
   return output + escapeHtmlServer(value.slice(cursor));
 }
 let consumeRenderGateNotice = () => null;
-function render(request, response, page, extra = {}) { normalizeUserTasks(request.user); if (request.user) request.user.tasks.sort((left, right) => left.position - right.position); response.render('index', { page, view: page, user: request.user, users, orgs: orgModel.all(), canEdit, canManageItem, selectedOrg: null, notifications: request.user?.notifications || [], error: request.query?.error, canonicalUrl: canonicalUrl(request), renderLinkedText, buildInfo, renderGateBanner: consumeRenderGateNotice(request.user?.id), themePreview: request.themePreview || null, ...extra }); }
-function renderPublicPage(request, response, page, extra = {}) { response.render('index', { page, view: page, user: null, users, orgs: orgModel.all(), canEdit, selectedOrg: null, notifications: [], error: null, canonicalUrl: canonicalUrl(request), buildInfo, ...extra }); }
+function render(request, response, page, extra = {}) { if (request.user?.tasks) { refreshTaskState(request.user.tasks); request.user.tasks.sort((left, right) => left.position - right.position); } response.render('index', { page, view: page, user: request.user, users, orgs: orgModel.all(), canEdit, canManageItem, selectedOrg: null, notifications: request.user?.notifications || [], error: request.query?.error, canonicalUrl: canonicalUrl(request), renderLinkedText, buildInfo, renderGateBanner: consumeRenderGateNotice(request.user?.id), themePreview: request.themePreview || null, ...extra }); }
+function renderPublicPage(request, response, page, extra = {}) { response.render('index', { page, view: page, user: null, canEdit, selectedOrg: null, notifications: [], error: null, canonicalUrl: canonicalUrl(request), buildInfo, ...extra }); }
 consumeRenderGateNotice = registerRenderGateRoutes({
   app,
   rootDir: __dirname,
@@ -536,9 +585,38 @@ function siteAdminPageData(request) {
     buildInfo,
     buildIdInput: '',
     buildDecodeResult: null,
-    buildDecodeError: ''
+    buildDecodeError: '',
+    ssoClients: ssoModel.all(),
+    ssoIssuer: publicOrigin(request),
+    developerNotice: {
+      'skip-consent-on': { tone: 'success', message: 'Skip user consent is on. New sign-in requests skip the allow screen; clients must send and check state.' },
+      'skip-consent-off': { tone: 'success', message: 'Skip user consent is off. Users will see the allow screen again.' },
+      'redirect-added': { tone: 'success', message: 'Redirect URL approved.' },
+      'redirect-removed': { tone: 'success', message: 'Redirect URL removed.' },
+      'integration-deleted': { tone: 'success', message: 'Integration deleted.' },
+      'integration-missing': { tone: 'error', message: 'That integration no longer exists.' },
+      'redirect-invalid': { tone: 'error', message: 'Enter a valid HTTPS redirect URL. HTTP is allowed only for localhost.' },
+      'redirect-last': { tone: 'error', message: 'Keep at least one approved redirect URL. Delete the integration instead.' }
+    }[request.query.notice] || null,
+    developerError: '',
+    developerForm: null
   };
 }
+registerSsoRoutes({
+  app,
+  ssoModel,
+  oidcSigner,
+  users,
+  orgModel,
+  publicOrigin,
+  requireUser,
+  requireSiteAdmin,
+  render,
+  sendMutation,
+  parseCookies,
+  secureCookieSuffix,
+  siteAdminPageData
+});
 function renderAnnouncementMarkdown(markdown) {
   const rendered = marked.parse(String(markdown || ''), { breaks: true, gfm: true });
   return sanitizeHtml(rendered, {
@@ -556,7 +634,7 @@ function globalModerationComments() { return orgModel.all().flatMap((org) => mod
 function globalReports() { return orgModel.all().flatMap((org) => (org.reports || []).map((report) => ({ ...report, orgId: org.id, orgName: org.name }))); }
 async function contentPolicyError(input) {
   const result = scanContent(input);
-  const blockingCategories = new Set(['profanity', 'heavy-profanity', 'insult', 'harassment', 'targeted-insult', 'targeted-profanity', 'targeted-abuse', 'bad-word-list', 'content-checker']);
+  const blockingCategories = new Set(['profanity', 'heavy-profanity', 'insult', 'harassment', 'targeted-insult', 'targeted-profanity', 'targeted-abuse', 'bad-word-list']);
   const hasBlockingFinding = result.findings?.some((finding) => blockingCategories.has(finding.category));
   return result.badScore >= 20 || hasBlockingFinding ? 'This content violates our content policy. Edit it, then try again.' : null;
 }
@@ -587,6 +665,9 @@ io.use((socket, next) => {
   socket.user = user;
   next();
 });
+function disconnectUserSockets(userId) {
+  for (const socket of io.sockets.sockets.values()) if (socket.user?.id === userId) socket.disconnect(true);
+}
 io.on('connection', (socket) => {
   socket.on('notifications:join', () => socket.join(notificationRoom(socket.user.id)));
   socket.on('todo:join', () => socket.join(todoRoom(socket.user.id)));
@@ -665,7 +746,6 @@ app.get('/auth/snarkytype/callback', async (request, response) => {
     const linkRequest = stateLinkRequest || takeSnarkyTypeLink(linkId);
     const linkUser = linkRequest && users.find((user) => user.id === linkRequest.userId);
     const linkNext = linkRequest?.next || next;
-    const activeUser = currentUser(request);
     if (mode === 'link' && linkUser) {
       if (linkedUser && linkedUser.id !== linkUser.id) return response.redirect('/settings?error=snarkytype-linked');
       linkUser.settings = { ...(linkUser.settings || {}), snarkyType: profile };
@@ -678,7 +758,7 @@ app.get('/auth/snarkytype/callback', async (request, response) => {
       return response.redirect(next);
     }
     const pendingId = rememberSnarkyTypePending(profile, mode, next);
-    response.setHeader('Set-Cookie', `snarky_pending=${pendingId}; HttpOnly; Path=/; SameSite=Lax${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+    response.setHeader('Set-Cookie', `snarky_pending=${pendingId}; HttpOnly; Path=/; SameSite=Lax${secureCookieSuffix()}`);
     return response.redirect(`/signup?snarky=1&next=${encodeURIComponent(next)}`);
   } catch (error) {
     console.error('SnarkyType authentication failed', error.message);
@@ -698,11 +778,16 @@ app.get('/dev/lockui', (request, response) => renderPublicPage(request, response
 app.get('/products/lockin-study', requireUser, (request, response) => render(request, response, 'lockin-study-pre'));
 
 app.post('/signup', (request, response) => {
-  const { name, username, password, age } = request.body;
+  const name = String(request.body.name || '').trim();
+  const username = String(request.body.username || '').trim().toLowerCase();
+  const password = String(request.body.password || '');
+  const age = Number(request.body.age);
   const next = safeReturnTo(request.body.next);
-  if (!name || !username || !password || password.length < 8 || !age || Number(age) < 13 || users.some((user) => user.username === username.trim().toLowerCase())) return response.redirect(authRedirect('/signup', 'signup', next));
-  const normalizedUsername = username.trim().toLowerCase();
-  const user = { id: id(), name: name.trim(), username: normalizedUsername, age: Number(age), passwordHash: passwordHash(password), isSiteAdmin: normalizedUsername === 'admin', tasks: [], settings: {} };
+  if (!name || !/^[a-z0-9_]{3,24}$/.test(username) || password.length < 8 || !Number.isInteger(age) || age < 13 || users.some((user) => user.username === username)) return response.redirect(authRedirect('/signup', 'signup', next));
+  // "admin" is a local bootstrap account only: production uses BOOTSTRAP_ADMIN_*.
+  const claimAdmin = username === ADMIN_USERNAME && process.env.NODE_ENV !== 'production' && !users.some(isSiteAdmin);
+  if (username === ADMIN_USERNAME && !claimAdmin) return response.redirect(authRedirect('/signup', 'signup', next));
+  const user = { id: id(), name, username, age, passwordHash: passwordHash(password), isSiteAdmin: claimAdmin, tasks: [], settings: {} };
   users.push(user); persistState(); setSession(response, user.id); response.redirect(next);
 });
 
@@ -714,7 +799,7 @@ app.post('/signup/snarkytype', (request, response) => {
   if (!pending || !name || !/^[a-z0-9_]{3,24}$/.test(username) || !Number.isInteger(age) || age < 13 || users.some((user) => user.username === username)) return response.redirect('/signup?error=signup&snarky=1');
   const user = { id: id(), name, username, age, passwordHash: passwordHash(crypto.randomBytes(32).toString('base64url')), isSiteAdmin: false, tasks: [], settings: { snarkyType: pending.profile, passwordSet: false } };
   users.push(user); persistState(); setSession(response, user.id);
-  response.append('Set-Cookie', 'snarky_pending=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax');
+  response.append('Set-Cookie', `snarky_pending=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax${secureCookieSuffix()}`);
   response.redirect(pending.next);
 });
 
@@ -729,8 +814,8 @@ app.post('/login', (request, response) => {
 });
 
 app.post('/logout', (request, response) => {
-  sessions.delete(parseCookies(request).session);
-  response.setHeader('Set-Cookie', 'session=; HttpOnly; Max-Age=0; Path=/'); response.redirect('/');
+  clearSession(parseCookies(request).session);
+  response.setHeader('Set-Cookie', `session=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax${secureCookieSuffix()}`); response.redirect('/');
 });
 
 app.post('/notifications/:notificationId/read', requireUser, (request, response) => {
@@ -852,13 +937,7 @@ app.use(['/org/:id', '/group/:slug'], (request, response, next) => {
   if (request.user && org?.suspendedAt && !isSiteAdmin(request.user)) return renderSuspendedGroup(request, response, org);
   next();
 });
-app.get('/api/users/search', requireUser, (request, response) => {
-  const query = String(request.query.q || '').trim().toLowerCase();
-  if (query.length < 1) return response.json([]);
-  const scopeGroupId = String(request.query.groupId || '');
-  const visibleUserIds = scopeGroupId ? sharedGroupUserIds(orgModel.all(), request.user, scopeGroupId) : null;
-  response.json(searchUsers(users, query, visibleUserIds));
-});
+app.use(createUserRouter({ requireUser, isSiteAdmin, users, orgModel }));
 app.post('/site-admin/users', requireUser, requireSiteAdmin, (request, response) => {
   const username = String(request.body.username || '').trim().toLowerCase();
   const target = users.find((candidate) => candidate.username === username);
@@ -921,12 +1000,8 @@ app.post('/site-admin/users/:id/update', requireUser, requireSiteAdmin, (request
   Object.assign(target, updatedUser);
   const selfDemoted = target.id === request.user.id && !isSiteAdminAccount;
   const redirectTo = selfDemoted ? '/dashboard' : '/site-admin?tab=users';
-  if (newPassword || moderationStatus !== 'active') {
-    const currentToken = parseCookies(request).session;
-    for (const [token, userId] of sessions) {
-      if (userId === target.id && (moderationStatus !== 'active' || token !== currentToken)) sessions.delete(token);
-    }
-  }
+  if (moderationStatus !== 'active') { sessions.deleteForUser(target.id); disconnectUserSockets(target.id); }
+  else if (newPassword) sessions.deleteForUser(target.id, { exceptToken: parseCookies(request).session });
   return sendMutation(request, response, { successMessage: `@${target.username} was updated.`, redirectTo }, redirectTo);
 });
 app.post('/site-admin/users/:id/delete', requireUser, requireSiteAdmin, (request, response) => {
@@ -955,7 +1030,8 @@ app.post('/site-admin/users/:id/delete', requireUser, requireSiteAdmin, (request
   if (!deleted) {
     return sendMutation(request, response, { error: 'The user could not be deleted.' }, '/site-admin?tab=users');
   }
-  for (const [token, userId] of sessions) if (userId === target.id) sessions.delete(token);
+  sessions.deleteForUser(target.id);
+  disconnectUserSockets(target.id);
   users.splice(targetIndex, 1);
   return sendMutation(request, response, { successMessage: `@${target.username} was deleted.`, redirectTo: '/site-admin?tab=users' }, '/site-admin?tab=users');
 });
@@ -1014,9 +1090,9 @@ app.post('/beta/feedback', requireUser, async (request, response) => {
 app.get('/settings', requireUser, (request, response) => render(request, response, 'account-settings', { accountSettings: request.user.settings || {}, pushSettings: pushNotificationSettings(request.user), snarkyTypeConfigured: snarkyTypeConfigured(), snarkyTypeLinked: request.query.saved === 'snarkytype' }));
 app.post('/settings', requireUser, (request, response) => {
   const name = String(request.body.name || '').trim(); const username = String(request.body.username || '').trim().toLowerCase();
-  if (!name || !/^[a-z0-9_]{3,24}$/.test(username) || users.some((user) => user.id !== request.user.id && user.username === username)) return sendMutation(request, response, { error: 'Use a valid, available username and a name.' }, '/settings');
+  if (!name || !/^[a-z0-9_]{3,24}$/.test(username) || (username === ADMIN_USERNAME && request.user.username !== ADMIN_USERNAME) || users.some((user) => user.id !== request.user.id && user.username === username)) return sendMutation(request, response, { error: 'Use a valid, available username and a name.' }, '/settings');
   const currentPush = pushNotificationSettings(request.user); const pushNotifications = { enabled: request.body.pushEnabled === 'on', breakoutComments: request.body.pushBreakoutComments === 'on', breakoutTasks: request.body.pushBreakoutTasks === 'on', mentions: request.body.pushMentions === 'on', announcements: request.body.pushAnnouncements === 'on' };
-  request.user.name = name; request.user.username = username; request.user.settings = { ...(request.user.settings || {}), timezone: request.body.timezone || '', dateFormat: ['auto', 'mdy', 'dmy', 'ymd'].includes(request.body.dateFormat) ? request.body.dateFormat : 'auto', pushNotifications: request.body.pushEnabled !== undefined ? pushNotifications : currentPush }; persistState();
+  request.user.name = name; request.user.username = username; request.user.settings = { ...(request.user.settings || {}), timezone: orgModel.isValidTimezone(request.body.timezone) ? request.body.timezone : '', dateFormat: ['auto', 'mdy', 'dmy', 'ymd'].includes(request.body.dateFormat) ? request.body.dateFormat : 'auto', pushNotifications: request.body.pushEnabled !== undefined ? pushNotifications : currentPush }; persistState();
   return sendMutation(request, response, { successMessage: 'Account settings saved.' }, '/settings');
 });
 app.post('/settings/push', requireUser, (request, response) => {
@@ -1167,8 +1243,9 @@ app.post('/settings/delete', requireUser, (request, response) => {
   const deletedUserId = request.user.id;
   const orgs = orgModel.all();
   orgs.forEach((org) => { org.members = (org.members || []).filter((member) => member.userId !== deletedUserId); org.pendingInvites = (org.pendingInvites || []).filter((invite) => invite.userId !== deletedUserId); org.groups = (org.groups || []).filter((group) => group.createdBy !== deletedUserId).map((group) => ({ ...group, members: (group.members || []).filter((memberId) => memberId !== deletedUserId) })); saveOrg(org); });
-  for (const [token, userId] of sessions) if (userId === deletedUserId) sessions.delete(token);
-  users.splice(users.findIndex((user) => user.id === deletedUserId), 1); persistState(); response.setHeader('Set-Cookie', 'session=; HttpOnly; Max-Age=0; Path=/'); return sendMutation(request, response, { deletedAccount: true, successMessage: 'Your account has been deleted.' }, '/');
+  sessions.deleteForUser(deletedUserId);
+  disconnectUserSockets(deletedUserId);
+  users.splice(users.findIndex((user) => user.id === deletedUserId), 1); persistState(); response.setHeader('Set-Cookie', `session=; HttpOnly; Max-Age=0; Path=/; SameSite=Lax${secureCookieSuffix()}`); return sendMutation(request, response, { deletedAccount: true, successMessage: 'Your account has been deleted.' }, '/');
 });
 app.get('/todo', requireUser, async (request, response) => {
   const location = await userDateLocation(request.user, request);
@@ -1398,9 +1475,16 @@ app.post('/org/:id/breakout/:groupId/members', requireUser, (request, response) 
 });
 
 app.post('/org/:id/items/:itemId/verify', requireUser, (request, response) => {
-  const org = getOrg(request); const item = canAccess(org, request.user) ? org.courses.flatMap((course) => course.items).find((entry) => entry.id === request.params.itemId) : null;
-  if (item) { item.verifiedBy ||= []; const index = item.verifiedBy.indexOf(request.user.id); if (index === -1) item.verifiedBy.push(request.user.id); else item.verifiedBy.splice(index, 1); saveOrg(org); const course = org.courses.find((entry) => entry.items.includes(item)); emitCourse(org, course, 'item:verification-changed', { itemId: item.id, verifiedBy: item.verifiedBy }); }
+  const org = getOrg(request);
   const course = org?.courses.find((entry) => entry.items.some((entryItem) => entryItem.id === request.params.itemId));
+  const item = canAccess(org, request.user) ? course?.items.find((entry) => entry.id === request.params.itemId) : null;
+  if (item) {
+    item.verifiedBy ||= [];
+    const index = item.verifiedBy.indexOf(request.user.id);
+    if (index === -1) item.verifiedBy.push(request.user.id); else item.verifiedBy.splice(index, 1);
+    saveOrg(org);
+    emitCourse(org, course, 'item:verification-changed', { itemId: item.id, verifiedBy: item.verifiedBy });
+  }
   return sendMutation(request, response, { itemId: item?.id, verifiedBy: item?.verifiedBy || [] }, `/org/${org?.id || ''}/course/${course?.id || ''}`);
 });
 
@@ -1566,9 +1650,11 @@ app.post('/tasks/organize', requireUser, (request, response) => {
 });
 
 app.post('/org/:id/items/:itemId/toggle', requireUser, (request, response) => {
-  const org = getOrg(request); const item = canAccess(org, request.user) ? org.courses.flatMap((course) => course.items).find((entry) => entry.id === request.params.itemId) : null;
-  if (item && item.type !== 'Event') { item.done = !item.done; saveOrg(org); const course = org.courses.find((entry) => entry.items.includes(item)); emitCourse(org, course, 'item:updated', { item });}
-  return sendMutation(request, response, { item }, `/org/${org?.id || ''}/course/${org?.courses.find((entry) => entry.items.some((entry) => entry.id === request.params.itemId))?.id || ''}`);
+  const org = getOrg(request);
+  const course = org?.courses.find((entry) => entry.items.some((entryItem) => entryItem.id === request.params.itemId));
+  const item = canAccess(org, request.user) ? course?.items.find((entry) => entry.id === request.params.itemId) : null;
+  if (item && item.type !== 'Event') { item.done = !item.done; saveOrg(org); emitCourse(org, course, 'item:updated', { item }); }
+  return sendMutation(request, response, { item }, `/org/${org?.id || ''}/course/${course?.id || ''}`);
 });
 
 app.post('/org/:id/breakout/:groupId/tasks', requireUser, async (request, response) => {
@@ -1727,6 +1813,7 @@ app.post('/org/:id/members', requireUser, (request, response) => {
       org.pendingInvites.push({ id: id(), userId: target.id, role, invitedBy: request.user.id, createdAt: new Date().toISOString() });
       addNotification(target, { type: 'group-invite', title: `Invitation to ${org.name}`, message: `${request.user.name} invited you to join ${org.name}.`, href: '/groups', actionLabel: 'Review invitation' });
       saveOrg(org);
+      persistState();
     }
   }
   response.redirect(`/org/${org?.id || request.params.id}/people`);
@@ -1781,10 +1868,12 @@ app.post('/org/:id/members/:userId/repercussion', requireUser, async (request, r
     addNotification(target, { type: 'warning', title: `Conduct warning from ${org.name}`, message: message || 'An administrator has given you a conduct warning.' });
   } else if (action === 'suspension') {
     const days = Math.min(30, Math.max(1, Number(request.body.days) || 1)); target.moderationStatus = 'suspended'; target.moderationUntil = new Date(Date.now() + days * 86400000).toISOString(); target.moderationMessage = message || `Your access is suspended for ${days} day${days === 1 ? '' : 's'}.`; addNotification(target, { type: 'suspension', title: `Suspended from ${org.name}`, message: target.moderationMessage });
-    sessions.forEach((userId, token) => { if (userId === target.id) sessions.delete(token); });
+    sessions.deleteForUser(target.id);
+    disconnectUserSockets(target.id);
   } else if (action === 'ban') {
     target.moderationStatus = 'banned'; target.moderationUntil = ''; target.moderationMessage = message || 'Your access is permanently suspended until an administrator lifts the ban.'; addNotification(target, { type: 'ban', title: `Banned from ${org.name}`, message: target.moderationMessage });
-    sessions.forEach((userId, token) => { if (userId === target.id) sessions.delete(token); });
+    sessions.deleteForUser(target.id);
+    disconnectUserSockets(target.id);
   } else {
     target.moderationStatus = 'active'; target.moderationUntil = ''; target.moderationMessage = ''; addNotification(target, { type: 'unban', title: `Access restored to ${org.name}`, message: message || 'An administrator restored your access.' });
   }
@@ -1828,7 +1917,7 @@ app.post('/org/:id/admin/reports/:reportId/action', requireUser, async (request,
   if (['remove-moderate', 'warn', 'ban'].includes(action) && affectedUser && affectedUser.id !== request.user.id) {
     const days = Math.min(30, Math.max(1, Number(request.body.days) || 7));
     if (action === 'warn') addNotification(affectedUser, { type: 'warning', title: `Conduct warning from ${org.name}`, message });
-    else { affectedUser.moderationStatus = action === 'ban' ? 'banned' : 'suspended'; affectedUser.moderationUntil = action === 'ban' ? '' : new Date(Date.now() + days * 86400000).toISOString(); affectedUser.moderationMessage = message || (action === 'ban' ? 'Your access is permanently suspended until an administrator lifts the ban.' : `Your access is suspended for ${days} days after a content moderation action.`); addNotification(affectedUser, { type: action === 'ban' ? 'ban' : 'suspension', title: `Moderation action in ${org.name}`, message: affectedUser.moderationMessage }); sessions.forEach((userId, token) => { if (userId === affectedUser.id) sessions.delete(token); }); }
+    else { affectedUser.moderationStatus = action === 'ban' ? 'banned' : 'suspended'; affectedUser.moderationUntil = action === 'ban' ? '' : new Date(Date.now() + days * 86400000).toISOString(); affectedUser.moderationMessage = message || (action === 'ban' ? 'Your access is permanently suspended until an administrator lifts the ban.' : `Your access is suspended for ${days} days after a content moderation action.`); addNotification(affectedUser, { type: action === 'ban' ? 'ban' : 'suspension', title: `Moderation action in ${org.name}`, message: affectedUser.moderationMessage }); sessions.deleteForUser(affectedUser.id); disconnectUserSockets(affectedUser.id); }
   }
   report.status = 'closed'; report.action = action; report.actionBy = request.user.username; report.actionAt = new Date().toISOString(); saveOrg(org);
   emitOrg(org, 'org:moderation-updated', { orgId: org.id, reportId: report.id, commentId: report.contentId, action });
@@ -1839,7 +1928,8 @@ app.get('/share/:code', (request, response) => {
   const org = orgModel.byOrgShareCode(request.params.code);
   if (!org || org.shareUses < 1) return response.status(404).send('This share link is no longer active.');
   const user = currentUser(request); if (!user) return response.redirect(authRedirect('/login', null, request.originalUrl));
-  if (!membership(org, user)) org.members.push({ userId: user.id, role: org.sharePermission }); org.shareUses -= 1; saveOrg(org); response.redirect(`/org/${org.id}`);
+  if (!membership(org, user)) { org.members.push({ userId: user.id, role: org.sharePermission }); org.shareUses = Math.max(0, org.shareUses - 1); saveOrg(org); }
+  response.redirect(`/org/${org.id}`);
 });
 
 app.use((request, response) => {
